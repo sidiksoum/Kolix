@@ -68,9 +68,26 @@ export const BoutiquePage: React.FC = () => {
   } = useStore();
   const { subscribe } = useRealtime();
 
-  const [pageLoading, setPageLoading] = useState(true);
+  const [pageLoading, setPageLoading] = useState(stores.length === 0);
   const [activeTab, setActiveTab] = useState<'shops' | 'editor' | 'domains'>('shops');
   const [selectedStore, setSelectedStore] = useState<MerchantStore | null>(activeStore || stores[0] || null);
+
+  useEffect(() => {
+    let isMounted = true;
+    refreshStoreData().finally(() => {
+      if (isMounted) setPageLoading(false);
+    });
+
+    // Timeout de sécurité pour éviter tout blocage indéfini
+    const timer = setTimeout(() => {
+      if (isMounted) setPageLoading(false);
+    }, 1200);
+
+    return () => {
+      isMounted = false;
+      clearTimeout(timer);
+    };
+  }, []);
 
   // Sous-onglets CMS et Simulateur en temps réel
   const [cmsSubTab, setCmsSubTab] = useState<'product' | 'store'>('product');
@@ -472,7 +489,7 @@ export const BoutiquePage: React.FC = () => {
     ? `/boutique-en-ligne?shop=${encodeURIComponent(selectedStore.id)}${targetProductForPreview.id !== 'blendgo-default' ? `&product=${encodeURIComponent(targetProductForPreview.id)}` : ''}`
     : `/boutique-en-ligne`;
 
-  if (pageLoading || (isLoading && stores.length === 0)) {
+  if (pageLoading && stores.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
         <div className="w-10 h-10 border-4 border-[#6C4CF1] border-t-transparent rounded-full animate-spin" />
