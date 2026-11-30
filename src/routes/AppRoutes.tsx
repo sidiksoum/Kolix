@@ -18,6 +18,7 @@ import { PartenairePage } from '../features/partenaire/PartenairePage';
 import { UtilisateursPage } from '../features/utilisateurs/UtilisateursPage';
 import { ParametresPage } from '../features/parametres/ParametresPage';
 import { ProductPage } from '../features/shop/ProductPage';
+import { StorefrontDispatcher } from '../features/shop/StorefrontDispatcher';
 import { AdminLoginPage } from '../features/admin/AdminLoginPage';
 import { KolixAdminPage } from '../features/admin/KolixAdminPage';
 
@@ -28,8 +29,11 @@ export const AppRoutes: React.FC = () => {
       <Route path="/" element={<LandingPage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
-      <Route path="/boutique-en-ligne" element={<ProductPage />} />
-      <Route path="/shop" element={<ProductPage />} />
+      <Route path="/boutique-en-ligne" element={<StorefrontDispatcher />} />
+      <Route path="/boutique-en-ligne/:shopId" element={<StorefrontDispatcher />} />
+      <Route path="/shop" element={<StorefrontDispatcher />} />
+      <Route path="/shop/:shopId" element={<StorefrontDispatcher />} />
+      <Route path="/produit/:productId" element={<ProductPage />} />
 
       {/* Admin Dedicated Pages */}
       <Route path="/admin/login" element={<AdminLoginPage />} />

@@ -142,18 +142,25 @@ export const PartenairePage: React.FC = () => {
     }
   };
 
-  // Historique mensuel des gains
-  const monthlyGains = summary?.monthly_gains && summary.monthly_gains.length > 0 
-    ? summary.monthly_gains 
-    : [
-        { month: 'Mai', amount: 0 },
-        { month: 'Juin', amount: 0 },
-        { month: 'Juil.', amount: 0 },
-        { month: 'Août', amount: 0 },
-        { month: 'Sept.', amount: 0 },
-        { month: 'Oct.', amount: totalEarned > 0 ? totalEarned : 0 },
-      ];
-  const maxGain = Math.max(...monthlyGains.map(m => m.amount), 10000);
+  // Historique mensuel des gains dynamisé
+  const monthlyGains = useMemo(() => {
+    if (summary?.monthly_gains && summary.monthly_gains.length > 0) {
+      return summary.monthly_gains;
+    }
+    const monthNames = ['Jan.', 'Fév.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
+    const curMonth = new Date().getMonth();
+    const result = [];
+    for (let i = 5; i >= 0; i--) {
+      const idx = (curMonth - i + 12) % 12;
+      result.push({
+        month: monthNames[idx],
+        amount: i === 0 && totalEarned > 0 ? totalEarned : 0
+      });
+    }
+    return result;
+  }, [summary?.monthly_gains, totalEarned]);
+
+  const maxGain = Math.max(...monthlyGains.map(m => m.amount), 5000);
 
   // Filleuls réels
   const rawReferrals = summary?.referrals || [];
@@ -430,7 +437,7 @@ export const PartenairePage: React.FC = () => {
                 return (
                   <div key={m.month} className="flex flex-col items-center justify-end h-full gap-2 group">
                     <span className="text-[11px] font-extrabold text-[#3A3647] group-hover:text-[#6C4CF1] transition-colors whitespace-nowrap">
-                      {m.amount > 0 ? `${Math.round(m.amount / 1000)}k` : '0'}
+                      {m.amount >= 1000 ? `${Math.round(m.amount / 1000)}k` : m.amount > 0 ? `${m.amount} F` : '0 F'}
                     </span>
                     <div
                       style={{ height: `${barHeight}px` }}
