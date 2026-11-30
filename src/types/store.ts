@@ -81,4 +81,10 @@ export interface StoreCustomization {
   bannerUrl?: string;
   primaryColor: string;
   sections: StoreSectionConfig[];
+  shopName?: string;
+  slogan?: string;
+  whatsappPhone?: string;
+  bannerEnabled?: boolean;
+  productsEnabled?: boolean;
+  reassuranceEnabled?: boolean;
 }

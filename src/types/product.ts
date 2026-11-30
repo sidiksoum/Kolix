@@ -31,6 +31,13 @@ export interface FicheProduitReview {
   verified?: boolean;
 }
 
+export interface FicheProduitFormField {
+  id: string;
+  label: string;
+  placeholder: string;
+  required?: boolean;
+}
+
 export interface FicheProduitData {
   headline?: string;
   leadSubtitle?: string;
@@ -45,6 +52,16 @@ export interface FicheProduitData {
   faqs?: FicheProduitFAQ[];
   reviews?: FicheProduitReview[];
   reviewsEnabled?: boolean;
+  galleryEnabled?: boolean;
+  orderFormEnabled?: boolean;
+  benefitsEnabled?: boolean;
+  faqEnabled?: boolean;
+  orderButtonText?: string;
+  orderButtonColor?: string;
+  formFields?: FicheProduitFormField[];
+  primaryColor?: string;
+  logoUrl?: string;
+  bannerUrl?: string;
 }
 
 export interface Product {

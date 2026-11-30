@@ -86,8 +86,18 @@ export const ProductPage: React.FC = () => {
   }
 
   const currentShopName = (productData as any)?.shop_name || activeStore?.name || "Boutique Kolix";
-  const currentShopLogo = (productData as any)?.shop_logo || activeStore?.logoUrl || null;
-  const currentShopAccent = activeStore?.accentColor || "#6C4CF1";
+  const currentShopLogo = productData?.fiche_produit?.logoUrl || (productData as any)?.shop_logo || activeStore?.logoUrl || null;
+  const currentShopAccent = productData?.fiche_produit?.primaryColor || productData?.fiche_produit?.orderButtonColor || activeStore?.accentColor || "#6C4CF1";
+  const activePromoBanner = productData?.fiche_produit?.bannerUrl;
+
+  const activeGalleryEnabled = productData?.fiche_produit?.galleryEnabled ?? true;
+  const activeOrderFormEnabled = productData?.fiche_produit?.orderFormEnabled ?? true;
+  const activeBenefitsEnabled = productData?.fiche_produit?.benefitsEnabled ?? true;
+  const activeFaqEnabled = productData?.fiche_produit?.faqEnabled ?? true;
+
+  const activeOrderButtonText = productData?.fiche_produit?.orderButtonText || 'Commander – payer à la livraison';
+  const activeOrderButtonColor = productData?.fiche_produit?.orderButtonColor || currentShopAccent;
+  const activeFormFields = productData?.fiche_produit?.formFields;
 
   const activeProductName = productData?.name || CONFIG.product.name;
   const activeHeadline = productData?.fiche_produit?.headline || productData?.name || "BlendGo, le mixeur qui tient dans votre sac";
@@ -853,9 +863,10 @@ export const ProductPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full bg-[#6B3FD4] hover:bg-[#5530B3] text-white font-extrabold text-base sm:text-lg py-4 px-6 rounded-[14px] shadow-lg hover:shadow-xl transition-all duration-150 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
+              style={{ backgroundColor: activeOrderButtonColor }}
+              className="w-full hover:brightness-95 text-white font-extrabold text-base sm:text-lg py-4 px-6 rounded-[14px] shadow-lg hover:shadow-xl transition-all duration-150 active:scale-[0.99] disabled:opacity-60 cursor-pointer"
             >
-              {isSubmitting ? 'Envoi de la commande…' : 'Commander – payer à la livraison'}
+              {isSubmitting ? 'Envoi de la commande…' : activeOrderButtonText}
             </button>
 
             {/* Reassurance items */}
@@ -869,56 +880,58 @@ export const ProductPage: React.FC = () => {
       </main>
 
       {/* Description & Benefits Section */}
-      <section className="max-w-[1180px] mx-auto px-5 py-14" id="description" aria-labelledby="descTitle">
-        <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-8 lg:gap-12 items-start">
-          <div>
-            <h2 id="descTitle" className="bricolage text-2xl sm:text-3xl font-extrabold text-[#1D1430] mb-4">
-              {activeStoryTitle}
-            </h2>
-            <div className="space-y-4 text-[#6A6080] leading-relaxed mb-6">
-              {activeStoryText.split('\n').filter(p => p.trim().length > 0).map((para, pIdx) => (
-                <p key={pIdx} className="m-0">
-                  {para}
-                </p>
-              ))}
-            </div>
-
-            <div className="grid gap-4 mt-6">
-              {activeBenefits.map((b, i) => (
-                <div key={i} className="flex gap-4 items-start">
-                  <span className="w-11 h-11 rounded-xl bg-[#F1ECFC] flex items-center justify-center text-xl shrink-0" aria-hidden="true">
-                    {b.icon}
-                  </span>
-                  <div>
-                    <h3 className="font-bold text-[#1D1430] text-base mb-0.5">{b.title}</h3>
-                    <p className="text-sm text-[#6A6080] m-0">{b.description}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Technical Specs Card */}
-          <aside className="bg-white border border-[#E3DAF7] rounded-[22px] p-6 shadow-sm overflow-x-auto">
-            <h3 className="bricolage text-xl font-extrabold text-[#1D1430] mb-4">
-              Caractéristiques
-            </h3>
-            <table className="w-full border-collapse text-sm">
-              <tbody>
-                {activeSpecs.map((s, i) => (
-                  <tr key={i} className="border-b border-[#E3DAF7]">
-                    <td className="py-2.5 text-[#6A6080] w-[45%] pr-4">{s.label}</td>
-                    <td className="py-2.5 font-semibold text-[#1D1430]">{s.value}</td>
-                  </tr>
+      {activeBenefitsEnabled && (
+        <section className="max-w-[1180px] mx-auto px-5 py-14" id="description" aria-labelledby="descTitle">
+          <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-8 lg:gap-12 items-start">
+            <div>
+              <h2 id="descTitle" className="bricolage text-2xl sm:text-3xl font-extrabold text-[#1D1430] mb-4">
+                {activeStoryTitle}
+              </h2>
+              <div className="space-y-4 text-[#6A6080] leading-relaxed mb-6">
+                {activeStoryText.split('\n').filter(p => p.trim().length > 0).map((para, pIdx) => (
+                  <p key={pIdx} className="m-0">
+                    {para}
+                  </p>
                 ))}
-              </tbody>
-            </table>
-            <p className="mt-5 text-xs text-[#6A6080] leading-relaxed border-t border-[#F1ECFC] pt-3">
-              {activeInTheBox}
-            </p>
-          </aside>
-        </div>
-      </section>
+              </div>
+
+              <div className="grid gap-4 mt-6">
+                {activeBenefits.map((b, i) => (
+                  <div key={i} className="flex gap-4 items-start">
+                    <span className="w-11 h-11 rounded-xl bg-[#F1ECFC] flex items-center justify-center text-xl shrink-0" aria-hidden="true">
+                      {b.icon}
+                    </span>
+                    <div>
+                      <h3 className="font-bold text-[#1D1430] text-base mb-0.5">{b.title}</h3>
+                      <p className="text-sm text-[#6A6080] m-0">{b.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Technical Specs Card */}
+            <aside className="bg-white border border-[#E3DAF7] rounded-[22px] p-6 shadow-sm overflow-x-auto">
+              <h3 className="bricolage text-xl font-extrabold text-[#1D1430] mb-4">
+                Caractéristiques
+              </h3>
+              <table className="w-full border-collapse text-sm">
+                <tbody>
+                  {activeSpecs.map((s, i) => (
+                    <tr key={i} className="border-b border-[#E3DAF7]">
+                      <td className="py-2.5 text-[#6A6080] w-[45%] pr-4">{s.label}</td>
+                      <td className="py-2.5 font-semibold text-[#1D1430]">{s.value}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-5 text-xs text-[#6A6080] leading-relaxed border-t border-[#F1ECFC] pt-3">
+                {activeInTheBox}
+              </p>
+            </aside>
+          </div>
+        </section>
+      )}
 
       {/* How it works (Comment ça marche) */}
       <section className="bg-[#F1ECFC] py-14" aria-labelledby="stepsTitle">
@@ -983,23 +996,25 @@ export const ProductPage: React.FC = () => {
       )}
 
       {/* FAQ */}
-      <section className="max-w-[780px] mx-auto px-5 pb-16" aria-labelledby="faqTitle">
-        <h2 id="faqTitle" className="bricolage text-2xl sm:text-3xl font-extrabold text-[#1D1430] mb-6">
-          Questions fréquentes
-        </h2>
-        <div className="space-y-0">
-          {activeFaqs.map((faq, i) => (
-            <details key={i} className="border-b border-[#E3DAF7] py-4 group">
-              <summary className="font-bold text-base text-[#1D1430] cursor-pointer list-none flex justify-between items-center gap-4 select-none">
-                {faq.question}
-              </summary>
-              <p className="mt-2 text-sm text-[#6A6080] leading-relaxed max-w-[65ch]">
-                {faq.answer}
-              </p>
-            </details>
-          ))}
-        </div>
-      </section>
+      {activeFaqEnabled && (
+        <section className="max-w-[780px] mx-auto px-5 pb-16" aria-labelledby="faqTitle">
+          <h2 id="faqTitle" className="bricolage text-2xl sm:text-3xl font-extrabold text-[#1D1430] mb-6">
+            Questions fréquentes
+          </h2>
+          <div className="space-y-0">
+            {activeFaqs.map((faq, i) => (
+              <details key={i} className="border-b border-[#E3DAF7] py-4 group">
+                <summary className="font-bold text-base text-[#1D1430] cursor-pointer list-none flex justify-between items-center gap-4 select-none">
+                  {faq.question}
+                </summary>
+                <p className="mt-2 text-sm text-[#6A6080] leading-relaxed max-w-[65ch]">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Footer */}
       <footer className="text-center text-xs text-[#6A6080] py-8 px-5 border-t border-[#E3DAF7] pb-24 md:pb-8">

@@ -11,6 +11,7 @@ import {
   Palette, 
   Globe, 
   Smartphone, 
+  Monitor,
   Upload, 
   ChevronUp, 
   ChevronDown, 
@@ -30,12 +31,18 @@ import {
   Box,
   Pencil,
   Trash2,
-  Loader2
+  Loader2,
+  CheckCircle2,
+  Image as ImageIcon,
+  MessageCircle,
+  Clock,
+  Send,
+  Star
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { cn } from '../../utils/cn';
 import { MerchantStore } from '../../types/store';
-import { Product } from '../../types/product';
+import { Product, FicheProduitFormField, FicheProduitData } from '../../types/product';
 import { productsApi } from '../../api/products.api';
 import { ProductCreateModal } from '../../components/products/ProductCreateModal';
 
@@ -62,22 +69,51 @@ export const BoutiquePage: React.FC = () => {
   const { subscribe } = useRealtime();
 
   const [pageLoading, setPageLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'shops' | 'templates' | 'editor' | 'domains'>('shops');
+  const [activeTab, setActiveTab] = useState<'shops' | 'editor' | 'domains'>('shops');
   const [selectedStore, setSelectedStore] = useState<MerchantStore | null>(activeStore || stores[0] || null);
 
-  useEffect(() => {
-    setPageLoading(true);
-    refreshStoreData().finally(() => {
-      setPageLoading(false);
-    });
-  }, []);
+  // Sous-onglets CMS et Simulateur en temps réel
+  const [cmsSubTab, setCmsSubTab] = useState<'product' | 'store'>('product');
+  const [previewDevice, setPreviewDevice] = useState<'mobile' | 'desktop'>('mobile');
 
-  // Template tab filters state
-  const [selectedNiche, setSelectedNiche] = useState<string>('all');
-  const [selectedStyle, setSelectedStyle] = useState<string>('all');
-  const [selectedPrice, setSelectedPrice] = useState<string>('all');
-  const [templateLimit, setTemplateLimit] = useState<number>(8);
-  const [previewTemplateModal, setPreviewTemplateModal] = useState<any | null>(null);
+  // Produit sélectionné pour personnalisation
+  const [selectedProductId, setSelectedProductId] = useState<string>('');
+
+  // États CMS Fiche Produit
+  const [fichePrimaryColor, setFichePrimaryColor] = useState<string>('#6C4CF1');
+  const [ficheLogoUrl, setFicheLogoUrl] = useState<string>('');
+  const [ficheBannerUrl, setFicheBannerUrl] = useState<string>('');
+  const [galleryEnabled, setGalleryEnabled] = useState<boolean>(true);
+  const [countdownEnabled, setCountdownEnabled] = useState<boolean>(true);
+  const [orderFormEnabled, setOrderFormEnabled] = useState<boolean>(true);
+  const [benefitsEnabled, setBenefitsEnabled] = useState<boolean>(true);
+  const [reviewsEnabled, setReviewsEnabled] = useState<boolean>(true);
+  const [faqEnabled, setFaqEnabled] = useState<boolean>(true);
+  const [orderButtonText, setOrderButtonText] = useState<string>('Commander et payer à la livraison');
+  const [orderButtonColor, setOrderButtonColor] = useState<string>('#6C4CF1');
+  const [benefitsTitle, setBenefitsTitle] = useState<string>('Bénéfices & caractéristiques techniques');
+  const [benefitsText, setBenefitsText] = useState<string>('Qualité supérieure garantie, testée et approuvée. Résistant, compact et performant.');
+  const [formFields, setFormFields] = useState<FicheProduitFormField[]>([
+    { id: 'name', label: 'Nom complet', placeholder: 'Ex: Awa Traoré', required: true },
+    { id: 'phone', label: 'Numéro WhatsApp / Téléphone', placeholder: 'Ex: 07 08 09 10 11', required: true },
+    { id: 'city', label: 'Ville et commune de livraison', placeholder: 'Ex: Abidjan, Cocody Angré', required: true },
+    { id: 'address', label: 'Quartier & repère précis', placeholder: 'Ex: Rue L12, près de la pharmacie', required: true },
+  ]);
+  const [newFieldLabel, setNewFieldLabel] = useState<string>('');
+  const [newFieldPlaceholder, setNewFieldPlaceholder] = useState<string>('');
+  const [isPublishingProduct, setIsPublishingProduct] = useState<boolean>(false);
+
+  // États CMS Boutique Vitrine
+  const [storeShopName, setStoreShopName] = useState<string>('');
+  const [storeSlogan, setStoreSlogan] = useState<string>('');
+  const [storeWhatsapp, setStoreWhatsapp] = useState<string>('2250708091011');
+  const [storeLogoUrl, setStoreLogoUrl] = useState<string>('');
+  const [storeBannerUrl, setStoreBannerUrl] = useState<string>('');
+  const [storePrimaryColor, setStorePrimaryColor] = useState<string>('#6C4CF1');
+  const [storeBannerEnabled, setStoreBannerEnabled] = useState<boolean>(true);
+  const [storeProductsEnabled, setStoreProductsEnabled] = useState<boolean>(true);
+  const [storeReassuranceEnabled, setStoreReassuranceEnabled] = useState<boolean>(true);
+  const [isPublishingStore, setIsPublishingStore] = useState<boolean>(false);
 
   // Custom domain edit state
   const [customDomainInput, setCustomDomainInput] = useState<string>('');
@@ -248,21 +284,193 @@ export const BoutiquePage: React.FC = () => {
     }
   };
 
+  // Synchronisation auto du produit sélectionné pour le CMS
+  useEffect(() => {
+    if (currentProducts.length > 0 && !selectedProductId) {
+      setSelectedProductId(currentProducts[0].id);
+    }
+  }, [currentProducts, selectedProductId]);
 
+  // Synchronisation de l'état Fiche Produit lors du changement de produit sélectionné
+  useEffect(() => {
+    if (selectedProductId) {
+      const prod = currentProducts.find(p => p.id === selectedProductId);
+      if (prod?.fiche_produit) {
+        const fp = prod.fiche_produit;
+        setFichePrimaryColor(fp.primaryColor || fp.orderButtonColor || selectedStore?.accentColor || '#6C4CF1');
+        setFicheLogoUrl(fp.logoUrl || selectedStore?.logoUrl || '');
+        setFicheBannerUrl(fp.bannerUrl || '');
+        setGalleryEnabled(fp.galleryEnabled ?? true);
+        setCountdownEnabled(fp.countdownEnabled ?? true);
+        setOrderFormEnabled(fp.orderFormEnabled ?? true);
+        setBenefitsEnabled(fp.benefitsEnabled ?? true);
+        setReviewsEnabled(fp.reviewsEnabled ?? true);
+        setFaqEnabled(fp.faqEnabled ?? true);
+        setOrderButtonText(fp.orderButtonText || 'Commander et payer à la livraison');
+        setOrderButtonColor(fp.orderButtonColor || fp.primaryColor || selectedStore?.accentColor || '#6C4CF1');
+        if (Array.isArray(fp.formFields) && fp.formFields.length > 0) {
+          setFormFields(fp.formFields);
+        }
+        if (fp.benefits && fp.benefits.length > 0) {
+          setBenefitsTitle(fp.benefits[0].title || 'Bénéfices & caractéristiques techniques');
+          setBenefitsText(fp.benefits[0].description || '');
+        }
+      } else if (prod) {
+        setFichePrimaryColor(selectedStore?.accentColor || '#6C4CF1');
+        setFicheLogoUrl(selectedStore?.logoUrl || '');
+        setFicheBannerUrl('');
+        setOrderButtonText('Commander et payer à la livraison');
+        setOrderButtonColor(selectedStore?.accentColor || '#6C4CF1');
+      }
+    }
+  }, [selectedProductId, currentProducts, selectedStore]);
 
-  // Raw templates list from reference screen
-  const rawTemplatesList = [
-    { id: 'f-0', name: 'Kolix Essentiel', niche: 'Toutes niches', style: 'Moderne', color: '#5B3FD6', free: true },
-    { id: 'f-1', name: 'Kolix Vitrine', niche: 'Toutes niches', style: 'Sobre', color: '#16131F', free: true },
-    { id: 'p-mode-1', name: 'Amina Style', niche: 'Mode féminine', style: 'Moderne', color: '#C93C72', free: false },
-    { id: 'p-mode-2', name: 'Kenza Luxe', niche: 'Mode féminine', style: 'Premium', color: '#A8456B', free: false },
-    { id: 'p-tech-1', name: 'Volt Gadgets', niche: 'Électronique et gadgets', style: 'Moderne', color: '#2453C9', free: false },
-    { id: 'p-tech-2', name: 'Nova Pro', niche: 'Électronique et gadgets', style: 'Sobre', color: '#16131F', free: false },
-    { id: 'p-beauty-1', name: 'Glow Cosmetics', niche: 'Beauté et cosmétiques', style: 'Moderne', color: '#A8456B', free: false },
-    { id: 'p-beauty-2', name: 'Ébène Pure', niche: 'Beauté et cosmétiques', style: 'Premium', color: '#D9B26A', free: false },
-    { id: 'p-home-1', name: 'Habitat Confort', niche: 'Maison et électroménager', style: 'Sobre', color: '#2F7A5B', free: false },
-    { id: 'p-wellness-1', name: 'Vitalis Nature', niche: 'Compléments et bien-être', style: 'Moderne', color: '#4E7F2A', free: false },
-  ];
+  // Synchronisation de l'état Boutique Vitrine lors du changement de boutique
+  useEffect(() => {
+    if (selectedStore) {
+      setStoreShopName(customization.shopName || selectedStore.name || '');
+      setStoreSlogan(customization.slogan || "Votre boutique officielle pour des articles authentiques, soigneusement sélectionnés et garantis. Livraison rapide partout en Côte d’Ivoire.");
+      setStoreWhatsapp(customization.whatsappPhone || '2250708091011');
+      setStoreLogoUrl(customization.logoUrl || selectedStore.logoUrl || '');
+      setStoreBannerUrl(customization.bannerUrl || '');
+      setStorePrimaryColor(customization.primaryColor || selectedStore.accentColor || '#6C4CF1');
+      setStoreBannerEnabled(customization.bannerEnabled ?? true);
+      setStoreProductsEnabled(customization.productsEnabled ?? true);
+      setStoreReassuranceEnabled(customization.reassuranceEnabled ?? true);
+    }
+  }, [selectedStore, customization]);
+
+  // Gestion des champs dynamiques du formulaire COD
+  const handleAddFormField = () => {
+    if (!newFieldLabel.trim()) {
+      toast.error('Veuillez entrer le nom du champ à ajouter');
+      return;
+    }
+    const newField: FicheProduitFormField = {
+      id: `custom_${Date.now()}`,
+      label: newFieldLabel.trim(),
+      placeholder: newFieldPlaceholder.trim() || `Entrez votre ${newFieldLabel.trim().toLowerCase()}`,
+      required: false
+    };
+    setFormFields(prev => [...prev, newField]);
+    setNewFieldLabel('');
+    setNewFieldPlaceholder('');
+    toast.success(`Champ « ${newField.label} » ajouté au formulaire COD !`);
+  };
+
+  const handleRemoveFormField = (id: string) => {
+    if (formFields.length <= 1) {
+      toast.error('Le formulaire COD doit contenir au moins un champ');
+      return;
+    }
+    setFormFields(prev => prev.filter(f => f.id !== id));
+    toast.success('Champ supprimé du formulaire');
+  };
+
+  const handleUpdateFormField = (id: string, updates: Partial<FicheProduitFormField>) => {
+    setFormFields(prev => prev.map(f => f.id === id ? { ...f, ...updates } : f));
+  };
+
+  // Publication de la Fiche Produit
+  const handlePublishProductFiche = async () => {
+    setIsPublishingProduct(true);
+    try {
+      const targetProduct = currentProducts.find(p => p.id === selectedProductId);
+      const updatedFiche: FicheProduitData = {
+        ...(targetProduct?.fiche_produit || {}),
+        primaryColor: fichePrimaryColor,
+        logoUrl: ficheLogoUrl,
+        bannerUrl: ficheBannerUrl,
+        galleryEnabled,
+        countdownEnabled,
+        orderFormEnabled,
+        benefitsEnabled,
+        reviewsEnabled,
+        faqEnabled,
+        orderButtonText,
+        orderButtonColor,
+        formFields,
+        benefits: [
+          {
+            icon: 'ShieldCheck',
+            title: benefitsTitle,
+            description: benefitsText
+          }
+        ]
+      };
+
+      if (targetProduct) {
+        await productsApi.update(targetProduct.id, {
+          fiche_produit: updatedFiche
+        });
+        if (selectedStore?.id) {
+          await loadStoreProducts(selectedStore.id);
+        }
+        toast.success(`Fiche produit de « ${targetProduct.name} » enregistrée et publiée en ligne !`);
+      } else {
+        localStorage.setItem('kolix_default_fiche_produit', JSON.stringify(updatedFiche));
+        toast.success('Apparence de la fiche produit publiée avec succès !');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Erreur lors de la publication de la fiche');
+    } finally {
+      setIsPublishingProduct(false);
+    }
+  };
+
+  // Publication de la Boutique Vitrine
+  const handlePublishStore = async () => {
+    if (!selectedStore) return;
+    setIsPublishingStore(true);
+    try {
+      await saveCustomization({
+        shopName: storeShopName,
+        slogan: storeSlogan,
+        whatsappPhone: storeWhatsapp,
+        logoUrl: storeLogoUrl,
+        bannerUrl: storeBannerUrl,
+        primaryColor: storePrimaryColor,
+        bannerEnabled: storeBannerEnabled,
+        productsEnabled: storeProductsEnabled,
+        reassuranceEnabled: storeReassuranceEnabled
+      });
+
+      if (storeShopName !== selectedStore.name || storePrimaryColor !== selectedStore.accentColor) {
+        const updated = await updateStore(selectedStore.id, {
+          name: storeShopName,
+          accent_color: storePrimaryColor
+        });
+        setSelectedStore(updated);
+      }
+      toast.success('Vitrine de la boutique enregistrée et publiée en ligne avec succès !');
+    } catch (err: any) {
+      toast.error(err.message || 'Erreur lors de la publication de la boutique');
+    } finally {
+      setIsPublishingStore(false);
+    }
+  };
+
+  // Produit cible utilisé pour la prévisualisation
+  const targetProductForPreview: Product = currentProducts.find(p => p.id === selectedProductId) || {
+    id: 'blendgo-default',
+    name: 'BlendGo – Mixeur portable 400 ml',
+    price: 15900,
+    priceOld: 25000,
+    category: 'Maison & Électronique',
+    status: 'Actif',
+    stockQuantity: 14,
+    stockMain: '14 en stock',
+    stockRest: 'Rayon boutique',
+    sales30d: 48,
+    type: 'Simple',
+    hasCountdown: true,
+    description: 'Préparez vos smoothies et jus frais où que vous soyez en 30 secondes chrono.',
+    images: []
+  };
+
+  const productPreviewUrl = selectedStore?.id
+    ? `/boutique-en-ligne?shop=${encodeURIComponent(selectedStore.id)}${targetProductForPreview.id !== 'blendgo-default' ? `&product=${encodeURIComponent(targetProductForPreview.id)}` : ''}`
+    : `/boutique-en-ligne`;
 
   if (pageLoading || (isLoading && stores.length === 0)) {
     return (
@@ -303,8 +511,7 @@ export const BoutiquePage: React.FC = () => {
       <div className="flex flex-wrap gap-2 border-b border-[#E2DCF8] pb-1">
         {[
           { id: 'shops', label: `Mes boutiques (${stores.length})`, icon: Store },
-          { id: 'templates', label: 'Catalogue de templates', icon: Sparkles },
-          { id: 'editor', label: 'Personnaliser la fiche produit', icon: Palette },
+          { id: 'editor', label: 'Personnaliser la fiche produit et la boutique', icon: Palette },
           { id: 'domains', label: 'Domaine & Formulaire COD', icon: Globe },
         ].map(t => {
           const isSelected = activeTab === t.id;
@@ -817,355 +1024,1408 @@ export const BoutiquePage: React.FC = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: CATALOGUE DE TEMPLATES (Fidèle à _raw_screens/Boutique.dc.html) */}
-      {/* ========================================================================= */}
-      {activeTab === 'templates' && (
-        <div className="flex flex-col gap-6">
-          {/* Active Template Hero Banner */}
-          <section className="bg-white rounded-3xl p-6 shadow-kolix border border-[#E2DCF8]/60 flex flex-wrap items-center justify-between gap-5">
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-[#EEE9FF] text-[#6C4CF1] flex items-center justify-center font-black text-2xl shrink-0 shadow-sm">
-                ✨
-              </div>
-              <div>
-                <span className="text-xs font-bold text-[#5E5A70] uppercase tracking-wider block">
-                  Template actif sur {selectedStore?.name || 'votre boutique'}
-                </span>
-                <h3 className="text-xl sm:text-2xl font-extrabold text-[#241D5E] mt-0.5">
-                  {selectedStore?.templateName || 'Kolix Essentiel'}
-                </h3>
-                <span className="text-xs text-[#5E5A70] font-medium">
-                  Style moderne optimisé pour smartphones avec formulaire COD intégré
-                </span>
-              </div>
-            </div>
-
-            <Button
-              variant="primary"
-              onClick={() => setActiveTab('editor')}
-              className="rounded-2xl"
-            >
-              <Palette className="w-4 h-4 mr-2" />
-              <span>Personnaliser ce template</span>
-            </Button>
-          </section>
-
-          {/* Filter Bar: Niche, Style, Prix */}
-          <div className="flex flex-wrap items-center gap-4 bg-white p-4 rounded-2xl border border-[#E2DCF8]/60">
-            <div className="flex flex-col gap-1 min-w-[220px]">
-              <span className="text-xs font-bold text-[#5E5A70]">Filtrer par Niche</span>
-              <select
-                value={selectedNiche}
-                onChange={(e) => setSelectedNiche(e.target.value)}
-                className="rounded-xl border border-[#E2DCF8] px-3 py-2 text-xs font-bold bg-[#FAF8FF] text-[#16131F]"
-              >
-                <option value="all">Toutes les niches</option>
-                <option value="Mode féminine">Mode féminine</option>
-                <option value="Beauté et cosmétiques">Beauté et cosmétiques</option>
-                <option value="Électronique et gadgets">Électronique et gadgets</option>
-                <option value="Maison et électroménager">Maison et électroménager</option>
-                <option value="Compléments et bien-être">Compléments et bien-être</option>
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-[#5E5A70]">Style</span>
-              <div className="flex gap-1.5 flex-wrap">
-                {['all', 'Sobre', 'Moderne', 'Premium'].map((st) => (
-                  <button
-                    key={st}
-                    onClick={() => setSelectedStyle(st)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer',
-                      selectedStyle === st
-                        ? 'bg-[#EEE9FF] text-[#6C4CF1] border border-[#B9AAFF]'
-                        : 'bg-white text-[#5E5A70] border border-[#E2DCF8]'
-                    )}
-                  >
-                    {st === 'all' ? 'Tous' : st}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-[#5E5A70]">Tarif</span>
-              <div className="flex gap-1.5 flex-wrap">
-                {['all', 'Gratuits', 'Premium'].map((pr) => (
-                  <button
-                    key={pr}
-                    onClick={() => setSelectedPrice(pr)}
-                    className={cn(
-                      'px-3 py-1.5 rounded-full text-xs font-bold transition-colors cursor-pointer',
-                      selectedPrice === pr
-                        ? 'bg-[#EEE9FF] text-[#6C4CF1] border border-[#B9AAFF]'
-                        : 'bg-white text-[#5E5A70] border border-[#E2DCF8]'
-                    )}
-                  >
-                    {pr === 'all' ? 'Tous' : pr}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Templates Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {rawTemplatesList
-              .filter(t => selectedNiche === 'all' || t.niche === selectedNiche)
-              .filter(t => selectedStyle === 'all' || t.style === selectedStyle)
-              .filter(t => selectedPrice === 'all' || (selectedPrice === 'Gratuits' ? t.free : !t.free))
-              .map(tpl => {
-                const isCurrentActive = selectedStore?.templateName === tpl.name || tpl.id === 'f-0';
-                return (
-                  <div
-                    key={tpl.id}
-                    className="bg-white rounded-3xl p-4 shadow-kolix border border-[#E2DCF8]/60 flex flex-col gap-3"
-                  >
-                    {/* Simulated Mini Template Frame */}
-                    <div 
-                      className="rounded-2xl p-4 flex flex-col justify-between h-40 relative overflow-hidden"
-                      style={{ backgroundColor: tpl.free ? '#F1EEFA' : '#1D1430' }}
-                    >
-                      <div className="flex justify-between items-center z-10">
-                        <span 
-                          className="w-3 h-3 rounded-full" 
-                          style={{ backgroundColor: tpl.color }} 
-                        />
-                        <span className={cn(
-                          'text-[10px] font-black px-2 py-0.5 rounded-full',
-                          tpl.free ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-[#D9B26A] text-[#1D1430]'
-                        )}>
-                          {tpl.free ? 'Gratuit' : '9 000 FCFA'}
-                        </span>
-                      </div>
-
-                      <div className="z-10 mt-auto">
-                        <div className="h-2 w-16 bg-white/40 rounded-full mb-1" />
-                        <div className="h-1.5 w-10 bg-white/30 rounded-full" />
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col">
-                      <span className="font-extrabold text-sm text-[#16131F]">{tpl.name}</span>
-                      <span className="text-xs text-[#5E5A70]">{tpl.niche} · {tpl.style}</span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 mt-auto pt-2 border-t border-[#F0EDFB]">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewTemplateModal(tpl)}
-                        className="py-2 text-xs font-bold rounded-xl bg-[#FAF8FF] hover:bg-[#F4F1FE] text-[#241D5E] border border-[#E2DCF8]"
-                      >
-                        Aperçu
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (selectedStore) {
-                            updateStore(selectedStore.id, {
-                              accent_color: tpl.color
-                            });
-                          }
-                          toast.success(`Template ${tpl.name} appliqué avec succès !`);
-                        }}
-                        className={cn(
-                          'py-2 text-xs font-bold rounded-xl transition-all',
-                          isCurrentActive
-                            ? 'bg-[#E3F4EC] text-[#1E5E3F]'
-                            : 'bg-[#6C4CF1] hover:bg-[#5B3FD6] text-white'
-                        )}
-                      >
-                        {isCurrentActive ? 'Actif' : 'Appliquer'}
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 3: PERSONNALISER LA FICHE PRODUIT (Live Editor & Smartphone Simulator) */}
+      {/* TAB 2: PERSONNALISER LA FICHE PRODUIT ET LA BOUTIQUE (CMS INTERACTIF)     */}
       {/* ========================================================================= */}
       {activeTab === 'editor' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Customizer Settings */}
-          <div className="lg:col-span-7 bg-white rounded-3xl p-6 shadow-kolix border border-[#E2DCF8]/60 flex flex-col gap-6">
-            <div className="flex justify-between items-start">
-              <div>
-                <span className="text-xs font-bold text-[#5E5A70] uppercase tracking-wider">
-                  Personnalisation de la fiche produit
-                </span>
-                <h3 className="text-2xl font-extrabold text-[#241D5E] mt-0.5">
-                  {selectedStore?.name || 'Ma Boutique'}
-                </h3>
+        <div className="flex flex-col gap-6">
+          {/* Top CMS Sub-Navigation Bar & Live Preview Controls */}
+          <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-4 sm:p-5 rounded-3xl border border-[#E2DCF8]/60 shadow-kolix-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCmsSubTab('product')}
+                className={cn(
+                  'flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer',
+                  cmsSubTab === 'product'
+                    ? 'bg-[#6C4CF1] text-white shadow-kolix-cta'
+                    : 'bg-[#FAF8FF] text-[#5E5A70] hover:text-[#16131F] hover:bg-[#F4F1FE] border border-[#E2DCF8]'
+                )}
+              >
+                <ShoppingBag className="w-4 h-4" />
+                <span>Personnaliser la fiche produit</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCmsSubTab('store')}
+                className={cn(
+                  'flex items-center gap-2 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold transition-all cursor-pointer',
+                  cmsSubTab === 'store'
+                    ? 'bg-[#6C4CF1] text-white shadow-kolix-cta'
+                    : 'bg-[#FAF8FF] text-[#5E5A70] hover:text-[#16131F] hover:bg-[#F4F1FE] border border-[#E2DCF8]'
+                )}
+              >
+                <Store className="w-4 h-4" />
+                <span>Personnaliser la boutique</span>
+              </button>
+            </div>
+
+            {/* Device Toggle & Live preview link */}
+            <div className="flex items-center gap-3">
+              <div className="flex items-center bg-[#FAF8FF] p-1 rounded-2xl border border-[#E2DCF8]">
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('mobile')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer',
+                    previewDevice === 'mobile'
+                      ? 'bg-[#6C4CF1] text-white shadow-sm'
+                      : 'text-[#5E5A70] hover:text-[#16131F]'
+                  )}
+                >
+                  <Smartphone className="w-3.5 h-3.5" />
+                  <span>Mobile</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewDevice('desktop')}
+                  className={cn(
+                    'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all cursor-pointer',
+                    previewDevice === 'desktop'
+                      ? 'bg-[#6C4CF1] text-white shadow-sm'
+                      : 'text-[#5E5A70] hover:text-[#16131F]'
+                  )}
+                >
+                  <Monitor className="w-3.5 h-3.5" />
+                  <span>Web (Desktop)</span>
+                </button>
               </div>
+
               <Link
-                to={storePublicUrl}
+                to={cmsSubTab === 'product' ? productPreviewUrl : storePublicUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#6C4CF1] bg-[#F4F1FE] px-3 py-1.5 rounded-full hover:bg-[#E9E3FD] transition-colors"
+                className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6C4CF1] bg-[#F4F1FE] hover:bg-[#EEE9FF] px-4 py-2 rounded-2xl transition-all cursor-pointer no-underline"
               >
                 <span>Aperçu réel</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </Link>
             </div>
-
-            {/* Media Upload Dropzones */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => toast.success('Sélecteur de logo ouvert')}
-                className="h-28 rounded-2xl border-2 border-dashed border-[#CFC7F2] bg-[#FAF8FF] hover:bg-[#F4F1FE] text-[#4B2FC9] flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <Upload className="w-5 h-5 text-[#6C4CF1]" />
-                <span className="text-xs font-extrabold">+ Téléverser le logo</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => toast.success('Sélecteur de bannière ouvert')}
-                className="h-28 rounded-2xl border-2 border-dashed border-[#CFC7F2] bg-[#FAF8FF] hover:bg-[#F4F1FE] text-[#4B2FC9] flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors"
-              >
-                <Upload className="w-5 h-5 text-[#6C4CF1]" />
-                <span className="text-xs font-extrabold">+ Bannière promotionnelle (1200×400)</span>
-              </button>
-            </div>
-
-            {/* Primary Color Swatches */}
-            <div className="flex flex-col gap-2.5">
-              <span className="text-xs font-bold text-[#16131F]">Couleur principale de la fiche</span>
-              <div className="flex flex-wrap gap-3">
-                {colorSwatches.map(swatch => {
-                  const isSelected = customization.primaryColor === swatch.hex;
-                  return (
-                    <button
-                      key={swatch.hex}
-                      onClick={() => updateCustomColor(swatch.hex)}
-                      title={swatch.name}
-                      style={{ backgroundColor: swatch.hex }}
-                      className={cn(
-                        'w-10 h-10 rounded-2xl transition-all cursor-pointer relative shadow-sm',
-                        isSelected && 'scale-110 ring-4 ring-offset-2 ring-[#6C4CF1]/30'
-                      )}
-                    >
-                      {isSelected && <Check className="w-4 h-4 text-white absolute inset-0 m-auto" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Reorderable Page Sections */}
-            <div className="flex flex-col gap-2">
-              <span className="text-xs font-bold text-[#16131F]">Sections de la fiche produit</span>
-              <div className="flex flex-col gap-2 mt-1">
-                {[
-                  { id: 'gallery', label: 'Galerie d’images avec badges de réduction' },
-                  { id: 'countdown', label: 'Compte à rebours promo renouvelé chaque jour' },
-                  { id: 'orderForm', label: 'Formulaire de commande COD (Pack 1, 2, 3)' },
-                  { id: 'benefits', label: 'Bénéfices & caractéristiques techniques' },
-                  { id: 'reviews', label: 'Témoignages & avis clients vérifiés' },
-                  { id: 'faq', label: 'Foire aux questions (FAQ déroulante)' }
-                ].map((section, idx) => (
-                  <div
-                    key={section.id}
-                    className="flex items-center justify-between p-3.5 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8]/60 text-xs sm:text-sm font-bold text-[#16131F]"
-                  >
-                    <span>{section.label}</span>
-                    <Badge variant="optimal">Actif</Badge>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <Button
-              variant="primary"
-              onClick={() => saveCustomization({})}
-              className="mt-2 self-start rounded-2xl"
-            >
-              Enregistrer les modifications
-            </Button>
           </div>
 
-          {/* Right Live Mobile Simulator */}
-          <div className="lg:col-span-5 flex flex-col items-center gap-3">
-            <span className="text-xs font-extrabold text-[#5E5A70] uppercase tracking-wider">
-              Aperçu en direct (Smartphone COD)
-            </span>
+          {/* Main 2-Column CMS Studio: Left Controls, Right Real-Time Simulator */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* ================================================================= */}
+            {/* LEFT COLUMN: CMS CONTROLS & FORM CONFIGURATION                    */}
+            {/* ================================================================= */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              {/* SUB-TAB 1: FICHE PRODUIT CONTROLS */}
+              {cmsSubTab === 'product' && (
+                <div className="bg-white rounded-3xl p-6 sm:p-7 shadow-kolix border border-[#E2DCF8]/60 flex flex-col gap-6">
+                  {/* Header info */}
+                  <div className="flex flex-wrap justify-between items-start gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-[#6C4CF1] uppercase tracking-wider block">
+                        Modèle CMS interactif
+                      </span>
+                      <h3 className="text-xl sm:text-2xl font-extrabold text-[#241D5E] mt-0.5">
+                        Personnalisation de la fiche produit
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#5E5A70] mt-1 font-medium">
+                        Ajustez l’apparence, activez les sections stratégiques et personnalisez le formulaire COD.
+                      </p>
+                    </div>
 
-            {/* Device Mockup Shell */}
-            <div className="w-[320px] bg-[#16131F] rounded-[44px] p-3 shadow-2xl border-4 border-[#3A3647]">
-              {/* Screen Content */}
-              <div className="bg-[#FBFAFE] rounded-[34px] overflow-hidden flex flex-col min-h-[520px] text-xs">
-                {/* Simulated Header */}
-                <div className="px-4 py-2.5 bg-[#1D1430] text-white flex justify-between items-center shrink-0 text-[10px]">
-                  <span className="font-extrabold flex items-center gap-1.5">
-                    <span 
-                      className="w-4 h-4 rounded-md flex items-center justify-center text-[9px] text-white"
-                      style={{ backgroundColor: customization.primaryColor }}
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F8F0] text-[#1E7E51] flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                        Synchronisé en direct
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Product Target Selector */}
+                  <div className="bg-[#FAF8FF] p-4 rounded-2xl border border-[#E2DCF8] flex flex-col gap-2">
+                    <label className="text-xs font-extrabold text-[#241D5E] flex items-center gap-1.5">
+                      <ShoppingBag className="w-4 h-4 text-[#6C4CF1]" />
+                      <span>Produit cible à personnaliser</span>
+                    </label>
+                    <select
+                      value={selectedProductId}
+                      onChange={(e) => setSelectedProductId(e.target.value)}
+                      className="w-full bg-white border border-[#E2DCF8] rounded-xl px-3.5 py-2.5 text-xs sm:text-sm font-bold text-[#16131F] focus:outline-none focus:ring-2 focus:ring-[#6C4CF1]/20"
                     >
-                      {selectedStore?.name?.charAt(0) || 'K'}
+                      {currentProducts.length > 0 ? (
+                        currentProducts.map(p => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} — {p.price.toLocaleString('fr-FR')} FCFA ({p.stockQuantity} en stock)
+                          </option>
+                        ))
+                      ) : (
+                        <option value="">Fiche produit par défaut (BlendGo Mixeur 400ml)</option>
+                      )}
+                    </select>
+                    <span className="text-[11px] text-[#5E5A70]">
+                      {currentProducts.length > 0 
+                        ? 'Les modifications sont appliquées directement sur les données réelles du produit sélectionné.'
+                        : 'Aucun produit spécifique trouvé : personnalisation appliquée sur la fiche exemple standard.'}
                     </span>
-                    <span>{selectedStore?.name || 'Ma Boutique'}</span>
-                  </span>
-                  <span className="text-[9px] text-[#C9B6F7]">Livraison Gratuite</span>
-                </div>
-
-                {/* Simulated Product Banner */}
-                <div className="p-3 bg-[#F1ECFC] flex flex-col items-center justify-center py-5">
-                  <div className="w-20 h-24 bg-white/70 rounded-xl flex items-center justify-center text-3xl shadow-sm">
-                    {currentProducts.length > 0 ? '📦' : '🥤'}
                   </div>
-                  <span className="text-[11px] font-extrabold text-[#1D1430] mt-2">
-                    {currentProducts[0]?.name || 'BlendGo 400ml'}
-                  </span>
-                  <div className="flex gap-2 items-center mt-1">
-                    <span className="font-extrabold" style={{ color: customization.primaryColor }}>
-                      {(currentProducts[0]?.price || 15900).toLocaleString('fr-FR')} FCFA
+
+                  {/* Media Uploads: Logo & Promo Banner */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Logo Dropzone / Input */}
+                    <div className="flex flex-col gap-2 p-4 rounded-2xl bg-[#FAF8FF] border border-[#E2DCF8]">
+                      <span className="text-xs font-extrabold text-[#241D5E] flex items-center gap-1.5">
+                        <ImageIcon className="w-4 h-4 text-[#6C4CF1]" />
+                        <span>Téléverser le logo</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={ficheLogoUrl}
+                          onChange={(e) => setFicheLogoUrl(e.target.value)}
+                          placeholder="URL du logo (ex: https://...)"
+                          className="flex-1 bg-white border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-semibold text-[#16131F] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const demoLogo = 'https://images.unsplash.com/photo-1599305445671-ac291c95aaa9?w=200&auto=format&fit=crop&q=80';
+                            setFicheLogoUrl(demoLogo);
+                            toast.success('Logo appliqué');
+                          }}
+                          className="px-3 py-2 text-xs font-bold rounded-xl bg-white border border-[#E2DCF8] text-[#6C4CF1] hover:bg-[#F4F1FE] transition-colors cursor-pointer shrink-0"
+                          title="Utiliser un logo exemple"
+                        >
+                          <Upload className="w-3.5 h-3.5 inline mr-1" />
+                          <span>Exemple</span>
+                        </button>
+                      </div>
+                      {ficheLogoUrl && (
+                        <div className="mt-1 flex items-center gap-2">
+                          <img src={ficheLogoUrl} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white border border-[#E2DCF8]" />
+                          <span className="text-[11px] text-[#1E7E51] font-bold">Logo actif</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Banner Promo Dropzone / Input */}
+                    <div className="flex flex-col gap-2 p-4 rounded-2xl bg-[#FAF8FF] border border-[#E2DCF8]">
+                      <span className="text-xs font-extrabold text-[#241D5E] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#6C4CF1]" />
+                        <span>Bannière promotionnelle (1200×400)</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={ficheBannerUrl}
+                          onChange={(e) => setFicheBannerUrl(e.target.value)}
+                          placeholder="URL de la bannière (1200×400)"
+                          className="flex-1 bg-white border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-semibold text-[#16131F] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const demoBanner = 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?w=1200&auto=format&fit=crop&q=80';
+                            setFicheBannerUrl(demoBanner);
+                            toast.success('Bannière promo appliquée');
+                          }}
+                          className="px-3 py-2 text-xs font-bold rounded-xl bg-white border border-[#E2DCF8] text-[#6C4CF1] hover:bg-[#F4F1FE] transition-colors cursor-pointer shrink-0"
+                          title="Utiliser une bannière exemple"
+                        >
+                          <Upload className="w-3.5 h-3.5 inline mr-1" />
+                          <span>Exemple</span>
+                        </button>
+                      </div>
+                      {ficheBannerUrl && (
+                        <div className="mt-1 flex items-center gap-2">
+                          <img src={ficheBannerUrl} alt="Bannière" className="h-6 w-16 rounded object-cover border border-[#E2DCF8]" />
+                          <span className="text-[11px] text-[#1E7E51] font-bold">Bannière active</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Primary Color Palette */}
+                  <div className="flex flex-col gap-2.5">
+                    <label className="text-xs font-extrabold text-[#241D5E] flex items-center justify-between">
+                      <span>Couleur principale de la fiche</span>
+                      <span className="font-mono text-xs text-[#5E5A70]">{fichePrimaryColor}</span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {colorSwatches.map(swatch => {
+                        const isSelected = fichePrimaryColor.toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            onClick={() => {
+                              setFichePrimaryColor(swatch.hex);
+                              setOrderButtonColor(swatch.hex);
+                            }}
+                            title={swatch.name}
+                            style={{ backgroundColor: swatch.hex }}
+                            className={cn(
+                              'w-10 h-10 rounded-2xl transition-all cursor-pointer relative shadow-sm',
+                              isSelected && 'scale-110 ring-4 ring-offset-2 ring-[#6C4CF1]/30'
+                            )}
+                          >
+                            {isSelected && <Check className="w-4 h-4 text-white absolute inset-0 m-auto" />}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="color"
+                        value={fichePrimaryColor}
+                        onChange={(e) => {
+                          setFichePrimaryColor(e.target.value);
+                          setOrderButtonColor(e.target.value);
+                        }}
+                        className="w-10 h-10 rounded-2xl border border-[#E2DCF8] cursor-pointer p-0.5 bg-white"
+                        title="Couleur personnalisée"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sections de la fiche produit (6 toggles) */}
+                  <div className="flex flex-col gap-3">
+                    <span className="text-xs font-extrabold text-[#241D5E] uppercase tracking-wider">
+                      Sections actives de la fiche produit
                     </span>
-                    <span className="line-through text-gray-400 text-[10px]">25 000 FCFA</span>
-                  </div>
-                </div>
 
-                {/* Simulated Form Fields */}
-                <div className="p-3 flex-1 flex flex-col gap-2">
-                  <div className="bg-[#1D1430] text-white p-2 rounded-xl text-center text-[10px]">
-                    ⏱️ Offre spéciale minuit : <strong>14 restants</strong>
+                    {/* Section 1: Galerie */}
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Galerie d’images avec badges de réduction
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Affiche les photos haute définition avec le badge de réduction (-35%).
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setGalleryEnabled(!galleryEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          galleryEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {galleryEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+
+                    {/* Section 2: Compte à rebours promo */}
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Compte à rebours promo renouvelé chaque jour
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Crée un sentiment d’urgence d’achat avec une expiration quotidienne à minuit.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCountdownEnabled(!countdownEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          countdownEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {countdownEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+
+                    {/* Section 3: Formulaire de commande COD (Pack 1, 2, 3) */}
+                    <div className="p-4 sm:p-5 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex flex-col gap-4">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <span className="font-extrabold text-sm text-[#16131F] block">
+                            Formulaire de commande COD (Pack 1, 2, 3)
+                          </span>
+                          <span className="text-xs text-[#5E5A70]">
+                            Personnalisez les champs demandés et le bouton de paiement à la livraison.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setOrderFormEnabled(!orderFormEnabled)}
+                          className={cn(
+                            'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                            orderFormEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                          )}
+                        >
+                          {orderFormEnabled ? 'Actif' : 'Désactivé'}
+                        </button>
+                      </div>
+
+                      {orderFormEnabled && (
+                        <div className="bg-white p-4 rounded-xl border border-[#E2DCF8] flex flex-col gap-4 mt-1">
+                          <span className="text-xs font-extrabold text-[#241D5E]">
+                            Champs configurés du formulaire client :
+                          </span>
+
+                          <div className="space-y-2.5">
+                            {formFields.map((field) => (
+                              <div
+                                key={field.id}
+                                className="flex flex-wrap items-center gap-2 p-2.5 bg-[#FAF8FF] rounded-xl border border-[#E2DCF8]"
+                              >
+                                <input
+                                  type="text"
+                                  value={field.label}
+                                  onChange={(e) => handleUpdateFormField(field.id, { label: e.target.value })}
+                                  placeholder="Intitulé du champ"
+                                  className="flex-1 min-w-[120px] bg-white border border-[#E2DCF8] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#16131F]"
+                                />
+                                <input
+                                  type="text"
+                                  value={field.placeholder}
+                                  onChange={(e) => handleUpdateFormField(field.id, { placeholder: e.target.value })}
+                                  placeholder="Placeholder / Texte indicatif"
+                                  className="flex-1 min-w-[140px] bg-white border border-[#E2DCF8] rounded-lg px-2.5 py-1.5 text-xs font-medium text-[#5E5A70]"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdateFormField(field.id, { required: !field.required })}
+                                  className={cn(
+                                    'px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-colors cursor-pointer',
+                                    field.required ? 'bg-[#FAF0DC] text-[#9A6216]' : 'bg-gray-100 text-gray-500'
+                                  )}
+                                  title="Basculer obligatoire / facultatif"
+                                >
+                                  {field.required ? 'Obligatoire' : 'Facultatif'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveFormField(field.id)}
+                                  className="w-7 h-7 rounded-lg text-rose-500 hover:bg-rose-50 flex items-center justify-center transition-colors cursor-pointer"
+                                  title="Supprimer ce champ"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Ajouter un nouveau champ personnalisé */}
+                          <div className="pt-2 border-t border-[#F0EDFB] flex flex-wrap items-center gap-2">
+                            <input
+                              type="text"
+                              value={newFieldLabel}
+                              onChange={(e) => setNewFieldLabel(e.target.value)}
+                              placeholder="Nom du nouveau champ (ex: Taille / Pointure)"
+                              className="flex-1 min-w-[140px] bg-[#FAF8FF] border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-semibold"
+                            />
+                            <input
+                              type="text"
+                              value={newFieldPlaceholder}
+                              onChange={(e) => setNewFieldPlaceholder(e.target.value)}
+                              placeholder="Placeholder indicatif"
+                              className="flex-1 min-w-[140px] bg-[#FAF8FF] border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-medium"
+                            />
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={handleAddFormField}
+                              className="rounded-xl text-xs font-bold gap-1 py-2 px-3 bg-white text-[#6C4CF1] border-[#C5B8F9] hover:bg-[#F4F1FE]"
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                              <span>Ajouter champ</span>
+                            </Button>
+                          </div>
+
+                          {/* Personnalisation du bouton de commande COD */}
+                          <div className="pt-3 border-t border-[#F0EDFB] flex flex-col gap-2.5">
+                            <label className="text-xs font-extrabold text-[#241D5E]">
+                              Texte et couleur du bouton d’action COD
+                            </label>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <input
+                                type="text"
+                                value={orderButtonText}
+                                onChange={(e) => setOrderButtonText(e.target.value)}
+                                placeholder="Texte du bouton (ex: Commander et payer à la livraison)"
+                                className="flex-1 min-w-[200px] bg-[#FAF8FF] border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-bold text-[#16131F]"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                {colorSwatches.map(sw => (
+                                  <button
+                                    key={sw.hex}
+                                    type="button"
+                                    onClick={() => setOrderButtonColor(sw.hex)}
+                                    style={{ backgroundColor: sw.hex }}
+                                    className={cn(
+                                      'w-7 h-7 rounded-lg transition-transform cursor-pointer',
+                                      orderButtonColor.toLowerCase() === sw.hex.toLowerCase() && 'ring-2 ring-offset-1 ring-[#6C4CF1] scale-110'
+                                    )}
+                                    title={sw.name}
+                                  />
+                                ))}
+                                <input
+                                  type="color"
+                                  value={orderButtonColor}
+                                  onChange={(e) => setOrderButtonColor(e.target.value)}
+                                  className="w-7 h-7 rounded-lg border border-[#E2DCF8] cursor-pointer p-0.5 bg-white"
+                                  title="Couleur bouton personnalisée"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Section 4: Bénéfices & Caractéristiques */}
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <div>
+                          <span className="font-extrabold text-sm text-[#16131F] block">
+                            Bénéfices & caractéristiques techniques
+                          </span>
+                          <span className="text-xs text-[#5E5A70]">
+                            Met en valeur la proposition de valeur et les points forts du produit.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setBenefitsEnabled(!benefitsEnabled)}
+                          className={cn(
+                            'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                            benefitsEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                          )}
+                        >
+                          {benefitsEnabled ? 'Actif' : 'Désactivé'}
+                        </button>
+                      </div>
+
+                      {benefitsEnabled && (
+                        <div className="bg-white p-3.5 rounded-xl border border-[#E2DCF8] flex flex-col gap-2 mt-1">
+                          <input
+                            type="text"
+                            value={benefitsTitle}
+                            onChange={(e) => setBenefitsTitle(e.target.value)}
+                            placeholder="Titre de la section"
+                            className="bg-[#FAF8FF] border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-bold text-[#16131F]"
+                          />
+                          <textarea
+                            value={benefitsText}
+                            onChange={(e) => setBenefitsText(e.target.value)}
+                            placeholder="Description des caractéristiques majeures..."
+                            rows={2}
+                            className="bg-[#FAF8FF] border border-[#E2DCF8] rounded-xl p-3 text-xs font-medium text-[#5E5A70] resize-none"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Section 5: Témoignages & Avis clients vérifiés */}
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Témoignages & avis clients vérifiés
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Affiche les retours d'expérience positifs avec note 5 étoiles et preuve d'achat.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setReviewsEnabled(!reviewsEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          reviewsEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {reviewsEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+
+                    {/* Section 6: FAQ déroulante */}
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Foire aux questions (FAQ déroulante)
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Répond aux interrogations fréquentes sur le paiement à la livraison et la garantie.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFaqEnabled(!faqEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          faqEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {faqEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="bg-white p-2.5 rounded-xl border border-[#E2DCF8] space-y-1.5 shadow-sm">
-                    <div className="h-5 bg-gray-100 rounded text-[9px] text-gray-500 flex items-center px-2">
-                      Nom complet
-                    </div>
-                    <div className="h-5 bg-gray-100 rounded text-[9px] text-gray-500 flex items-center px-2">
-                      Numéro WhatsApp / Téléphone
-                    </div>
-                    <div className="h-5 bg-gray-100 rounded text-[9px] text-gray-500 flex items-center px-2">
-                      Ville & Quartier
-                    </div>
-                    <button
-                      className="w-full text-white text-[10px] font-bold py-2 rounded-lg shadow-sm cursor-pointer"
-                      style={{ backgroundColor: customization.primaryColor }}
+                  {/* Bouton de Publication Fiche Produit */}
+                  <div className="pt-2 flex items-center justify-between gap-3 border-t border-[#F0EDFB]">
+                    <span className="text-xs text-[#5E5A70]">
+                      En publiant, votre fiche produit est immédiatement mise à jour en ligne pour vos campagnes.
+                    </span>
+                    <Button
+                      variant="primary"
+                      onClick={handlePublishProductFiche}
+                      disabled={isPublishingProduct}
+                      className="rounded-2xl px-6 font-extrabold shadow-kolix-cta shrink-0"
                     >
-                      Commander – Payer à la livraison
-                    </button>
+                      {isPublishingProduct ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                          <span>Publication...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          <span>Publier la fiche produit</span>
+                        </>
+                      )}
+                    </Button>
                   </div>
                 </div>
+              )}
 
-                {/* Simulated Footer */}
-                <div className="p-2.5 bg-[#16131F] text-white text-center text-[9px]">
-                  © 2026 {selectedStore?.name || 'Ma Boutique'} · Propulsé par Kolix COD
+              {/* SUB-TAB 2: BOUTIQUE VITRINE CONTROLS */}
+              {cmsSubTab === 'store' && (
+                <div className="bg-white rounded-3xl p-6 sm:p-7 shadow-kolix border border-[#E2DCF8]/60 flex flex-col gap-6">
+                  {/* Header info */}
+                  <div className="flex flex-wrap justify-between items-start gap-3">
+                    <div>
+                      <span className="text-xs font-bold text-[#6C4CF1] uppercase tracking-wider block">
+                        CMS Vitrine & Identité de Marque
+                      </span>
+                      <h3 className="text-xl sm:text-2xl font-extrabold text-[#241D5E] mt-0.5">
+                        Personnaliser la boutique
+                      </h3>
+                      <p className="text-xs sm:text-sm text-[#5E5A70] mt-1 font-medium">
+                        Modifiez le nom public, le slogan, la couverture et les sections d’accueil de votre vitrine en ligne.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#E8F8F0] text-[#1E7E51] flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                        Vitrine en ligne
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Store Name, Slogan & WhatsApp */}
+                  <div className="flex flex-col gap-4">
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-extrabold text-[#241D5E]">
+                        Nom public de la boutique
+                      </label>
+                      <input
+                        type="text"
+                        value={storeShopName}
+                        onChange={(e) => setStoreShopName(e.target.value)}
+                        placeholder="Ex: Soum Shop, Abidjan Élégance..."
+                        className="bg-[#FAF8FF] border border-[#E2DCF8] rounded-2xl px-4 py-2.5 text-sm font-bold text-[#16131F] focus:outline-none focus:ring-2 focus:ring-[#6C4CF1]/20"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-extrabold text-[#241D5E]">
+                        Slogan & Description de la vitrine
+                      </label>
+                      <textarea
+                        value={storeSlogan}
+                        onChange={(e) => setStoreSlogan(e.target.value)}
+                        rows={2}
+                        placeholder="Description affichée sur la bannière d’accueil..."
+                        className="bg-[#FAF8FF] border border-[#E2DCF8] rounded-2xl p-3 text-xs sm:text-sm font-medium text-[#16131F] resize-none focus:outline-none focus:ring-2 focus:ring-[#6C4CF1]/20"
+                      />
+                    </div>
+
+                    <div className="flex flex-col gap-1.5">
+                      <label className="text-xs font-extrabold text-[#241D5E]">
+                        Numéro WhatsApp commercial COD
+                      </label>
+                      <div className="flex items-center bg-[#FAF8FF] border border-[#E2DCF8] rounded-2xl px-4 py-2.5">
+                        <MessageCircle className="w-4 h-4 text-[#10B981] mr-2 shrink-0" />
+                        <input
+                          type="text"
+                          value={storeWhatsapp}
+                          onChange={(e) => setStoreWhatsapp(e.target.value)}
+                          placeholder="Ex: 2250708091011"
+                          className="bg-transparent flex-1 text-sm font-bold text-[#16131F] focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Media: Logo & Cover Banner 1200x380 */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    {/* Logo boutique */}
+                    <div className="flex flex-col gap-2 p-4 rounded-2xl bg-[#FAF8FF] border border-[#E2DCF8]">
+                      <span className="text-xs font-extrabold text-[#241D5E] flex items-center gap-1.5">
+                        <ImageIcon className="w-4 h-4 text-[#6C4CF1]" />
+                        <span>Logo de la boutique</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={storeLogoUrl}
+                          onChange={(e) => setStoreLogoUrl(e.target.value)}
+                          placeholder="URL du logo"
+                          className="flex-1 bg-white border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-semibold text-[#16131F] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const demo = 'https://images.unsplash.com/photo-1599305445671-ac291c95aaa9?w=200&auto=format&fit=crop&q=80';
+                            setStoreLogoUrl(demo);
+                            toast.success('Logo appliqué');
+                          }}
+                          className="px-3 py-2 text-xs font-bold rounded-xl bg-white border border-[#E2DCF8] text-[#6C4CF1] hover:bg-[#F4F1FE] transition-colors cursor-pointer shrink-0"
+                        >
+                          <Upload className="w-3.5 h-3.5 inline mr-1" />
+                          <span>Exemple</span>
+                        </button>
+                      </div>
+                      {storeLogoUrl && (
+                        <div className="mt-1 flex items-center gap-2">
+                          <img src={storeLogoUrl} alt="Logo Boutique" className="w-8 h-8 rounded-lg object-contain bg-white border border-[#E2DCF8]" />
+                          <span className="text-[11px] text-[#1E7E51] font-bold">Logo actif</span>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Couverture vitrine 1200x380 */}
+                    <div className="flex flex-col gap-2 p-4 rounded-2xl bg-[#FAF8FF] border border-[#E2DCF8]">
+                      <span className="text-xs font-extrabold text-[#241D5E] flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-[#6C4CF1]" />
+                        <span>Image de couverture (1200×380)</span>
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={storeBannerUrl}
+                          onChange={(e) => setStoreBannerUrl(e.target.value)}
+                          placeholder="URL de la couverture"
+                          className="flex-1 bg-white border border-[#E2DCF8] rounded-xl px-3 py-2 text-xs font-semibold text-[#16131F] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const demoCover = 'https://images.unsplash.com/photo-1555421689-491a97ff2040?w=1200&auto=format&fit=crop&q=80';
+                            setStoreBannerUrl(demoCover);
+                            toast.success('Couverture appliquée');
+                          }}
+                          className="px-3 py-2 text-xs font-bold rounded-xl bg-white border border-[#E2DCF8] text-[#6C4CF1] hover:bg-[#F4F1FE] transition-colors cursor-pointer shrink-0"
+                        >
+                          <Upload className="w-3.5 h-3.5 inline mr-1" />
+                          <span>Exemple</span>
+                        </button>
+                      </div>
+                      {storeBannerUrl && (
+                        <div className="mt-1 flex items-center gap-2">
+                          <img src={storeBannerUrl} alt="Couverture" className="h-6 w-16 rounded object-cover border border-[#E2DCF8]" />
+                          <span className="text-[11px] text-[#1E7E51] font-bold">Couverture active</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Accent Color Palette */}
+                  <div className="flex flex-col gap-2.5">
+                    <label className="text-xs font-extrabold text-[#241D5E] flex items-center justify-between">
+                      <span>Couleur d'accent de la marque</span>
+                      <span className="font-mono text-xs text-[#5E5A70]">{storePrimaryColor}</span>
+                    </label>
+                    <div className="flex flex-wrap items-center gap-3">
+                      {colorSwatches.map(swatch => {
+                        const isSelected = storePrimaryColor.toLowerCase() === swatch.hex.toLowerCase();
+                        return (
+                          <button
+                            key={swatch.hex}
+                            type="button"
+                            onClick={() => setStorePrimaryColor(swatch.hex)}
+                            title={swatch.name}
+                            style={{ backgroundColor: swatch.hex }}
+                            className={cn(
+                              'w-10 h-10 rounded-2xl transition-all cursor-pointer relative shadow-sm',
+                              isSelected && 'scale-110 ring-4 ring-offset-2 ring-[#6C4CF1]/30'
+                            )}
+                          >
+                            {isSelected && <Check className="w-4 h-4 text-white absolute inset-0 m-auto" />}
+                          </button>
+                        );
+                      })}
+                      <input
+                        type="color"
+                        value={storePrimaryColor}
+                        onChange={(e) => setStorePrimaryColor(e.target.value)}
+                        className="w-10 h-10 rounded-2xl border border-[#E2DCF8] cursor-pointer p-0.5 bg-white"
+                        title="Couleur personnalisée"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Sections de la vitrine */}
+                  <div className="flex flex-col gap-3">
+                    <span className="text-xs font-extrabold text-[#241D5E] uppercase tracking-wider">
+                      Sections actives sur la page boutique
+                    </span>
+
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Bannière héro promotionnelle & description
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Affiche l'image de couverture, le logo, le nom et le slogan d'accueil.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStoreBannerEnabled(!storeBannerEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          storeBannerEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {storeBannerEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Catalogue & grille des produits de la boutique
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Présente l'ensemble de vos articles avec tarifs et bouton direct vers la fiche de vente.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStoreProductsEnabled(!storeProductsEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          storeProductsEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {storeProductsEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+
+                    <div className="p-4 bg-[#FAF8FF] rounded-2xl border border-[#E2DCF8] flex items-center justify-between gap-3">
+                      <div>
+                        <span className="font-extrabold text-sm text-[#16131F] block">
+                          Réassurance & garanties de livraison COD
+                        </span>
+                        <span className="text-xs text-[#5E5A70]">
+                          Bandeau de réassurance : Paiement à la livraison, livraison express et service client WhatsApp.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setStoreReassuranceEnabled(!storeReassuranceEnabled)}
+                        className={cn(
+                          'px-4 py-1.5 rounded-full text-xs font-extrabold transition-all cursor-pointer',
+                          storeReassuranceEnabled ? 'bg-[#E3F4EC] text-[#1E5E3F]' : 'bg-gray-200 text-gray-500'
+                        )}
+                      >
+                        {storeReassuranceEnabled ? 'Actif' : 'Désactivé'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Bouton de Publication Boutique */}
+                  <div className="pt-2 flex items-center justify-between gap-3 border-t border-[#F0EDFB]">
+                    <span className="text-xs text-[#5E5A70]">
+                      En publiant, votre vitrine est instantanément mise à jour pour vos visiteurs.
+                    </span>
+                    <Button
+                      variant="primary"
+                      onClick={handlePublishStore}
+                      disabled={isPublishingStore}
+                      className="rounded-2xl px-6 font-extrabold shadow-kolix-cta shrink-0"
+                    >
+                      {isPublishingStore ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                          <span>Publication...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 className="w-4 h-4 mr-2" />
+                          <span>Publier la boutique</span>
+                        </>
+                      )}
+                    </Button>
+                  </div>
                 </div>
+              )}
+            </div>
+
+            {/* ================================================================= */}
+            {/* RIGHT COLUMN: INTERACTIVE LIVE SIMULATOR (MOBILE & DESKTOP)       */}
+            {/* ================================================================= */}
+            <div className="lg:col-span-5 flex flex-col items-center gap-3 w-full sticky top-4">
+              <div className="flex items-center justify-between w-full px-2">
+                <span className="text-xs font-extrabold text-[#5E5A70] uppercase tracking-wider flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-[#10B981] animate-pulse" />
+                  Aperçu en temps réel ({previewDevice === 'mobile' ? 'Smartphone COD' : 'Web Desktop'})
+                </span>
+                <span className="text-[11px] font-bold text-[#6C4CF1]">
+                  {cmsSubTab === 'product' ? 'Fiche Produit' : 'Vitrine Boutique'}
+                </span>
               </div>
+
+              {/* SIMULATOR FRAME: MOBILE SMARTPHONE MODE */}
+              {previewDevice === 'mobile' ? (
+                <div className="w-full max-w-[340px] bg-[#16131F] rounded-[48px] p-3 shadow-2xl border-4 border-[#3A3647]">
+                  {/* Phone Speaker & Notch */}
+                  <div className="flex justify-center mb-2">
+                    <div className="w-20 h-4 bg-[#231C33] rounded-full flex items-center justify-center gap-2">
+                      <div className="w-8 h-1.5 bg-[#3B3252] rounded-full" />
+                      <div className="w-2 h-2 bg-[#10B981]/60 rounded-full" />
+                    </div>
+                  </div>
+
+                  {/* Inner Phone Screen Content */}
+                  <div className="bg-[#FBFAFE] rounded-[36px] overflow-hidden flex flex-col max-h-[620px] overflow-y-auto scrollbar-thin text-xs text-[#16131F]">
+                    {/* Simulated Sub-Tab: Product Fiche in Mobile Frame */}
+                    {cmsSubTab === 'product' ? (
+                      <div>
+                        {/* Phone Header */}
+                        <div className="px-3.5 py-2.5 bg-[#1D1430] text-white flex justify-between items-center shrink-0 text-[10px]">
+                          <div className="font-extrabold flex items-center gap-1.5">
+                            {ficheLogoUrl ? (
+                              <img src={ficheLogoUrl} alt="Logo" className="w-4 h-4 rounded object-contain bg-white/20" />
+                            ) : (
+                              <span
+                                className="w-4 h-4 rounded-md flex items-center justify-center text-[9px] text-white font-black"
+                                style={{ backgroundColor: fichePrimaryColor }}
+                              >
+                                {(storeShopName || selectedStore?.name || 'K').charAt(0)}
+                              </span>
+                            )}
+                            <span className="truncate max-w-[130px]">
+                              {storeShopName || selectedStore?.name || 'Ma Boutique'}
+                            </span>
+                          </div>
+                          <span className="text-[9px] text-[#C9B6F7] font-semibold">Paiement à la livraison</span>
+                        </div>
+
+                        {/* Promo Banner if configured */}
+                        {ficheBannerUrl && (
+                          <div className="w-full overflow-hidden bg-black">
+                            <img src={ficheBannerUrl} alt="Promo" className="w-full h-20 object-cover" />
+                          </div>
+                        )}
+
+                        {/* Gallery / Product Hero */}
+                        {galleryEnabled && (
+                          <div className="p-3 bg-[#F4F1FE] flex flex-col items-center justify-center relative">
+                            <span className="absolute top-2 left-2 bg-rose-500 text-white font-black text-[9px] px-2 py-0.5 rounded-full shadow-sm">
+                              -35% OFF
+                            </span>
+                            <div className="w-24 h-28 bg-white rounded-2xl flex items-center justify-center text-4xl shadow-sm my-2">
+                              {targetProductForPreview.images && targetProductForPreview.images.length > 0 ? (
+                                <img
+                                  src={targetProductForPreview.images[0]}
+                                  alt="Product"
+                                  className="w-full h-full object-cover rounded-2xl"
+                                />
+                              ) : (
+                                '📦'
+                              )}
+                            </div>
+                            <span className="text-[10px] font-bold text-[#5E5A70]">Remise en main propre partout</span>
+                          </div>
+                        )}
+
+                        {/* Product Title & Pricing */}
+                        <div className="p-3 pb-1 border-b border-[#F0EDFB]">
+                          <span className="text-[12px] font-extrabold text-[#1D1430] block">
+                            {targetProductForPreview.name}
+                          </span>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="font-extrabold text-sm" style={{ color: fichePrimaryColor }}>
+                              {targetProductForPreview.price.toLocaleString('fr-FR')} FCFA
+                            </span>
+                            <span className="line-through text-gray-400 text-[10px]">
+                              {(targetProductForPreview.priceOld || Math.round(targetProductForPreview.price * 1.5)).toLocaleString('fr-FR')} FCFA
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Daily Promo Countdown */}
+                        {countdownEnabled && (
+                          <div className="mx-3 my-2 p-2 rounded-xl bg-[#1D1430] text-white text-center text-[10px] flex items-center justify-center gap-1.5 shadow-sm">
+                            <Clock className="w-3.5 h-3.5 text-[#EAB308] shrink-0" />
+                            <span>Offre renouvelée : expire à <strong>minuit</strong> !</span>
+                          </div>
+                        )}
+
+                        {/* Benefits Section */}
+                        {benefitsEnabled && (
+                          <div className="p-3 bg-[#FAF8FF] border-y border-[#F0EDFB] text-[10px]">
+                            <span className="font-black text-[#241D5E] block mb-1">
+                              {benefitsTitle}
+                            </span>
+                            <p className="text-gray-600 text-[9px] leading-relaxed">
+                              {benefitsText}
+                            </p>
+                            <div className="mt-2 space-y-1 text-[9px] font-bold text-[#1E7E51]">
+                              <div className="flex items-center gap-1">
+                                <Check className="w-3 h-3 text-[#10B981]" />
+                                <span>Inspection du colis avant tout paiement</span>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <Check className="w-3 h-3 text-[#10B981]" />
+                                <span>Garantie d'authenticité certifiée</span>
+                              </div>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Formulaire de commande COD */}
+                        {orderFormEnabled && (
+                          <div className="p-3">
+                            <div className="bg-white p-3 rounded-2xl border border-[#E2DCF8] shadow-sm space-y-2">
+                              <div className="flex items-center justify-between pb-1 border-b border-gray-100">
+                                <span className="font-extrabold text-[11px] text-[#241D5E]">
+                                  Formulaire de commande COD
+                                </span>
+                                <span className="text-[9px] font-bold text-[#10B981]">14 restants</span>
+                              </div>
+
+                              {/* Form Fields Rendered */}
+                              <div className="space-y-1.5">
+                                {formFields.map((f) => (
+                                  <div key={f.id} className="flex flex-col gap-0.5">
+                                    <span className="text-[9px] font-bold text-gray-700">
+                                      {f.label} {f.required && <span className="text-rose-500">*</span>}
+                                    </span>
+                                    <div className="h-6 bg-[#FAF8FF] rounded-lg border border-[#E2DCF8] text-[9px] text-gray-400 flex items-center px-2">
+                                      {f.placeholder}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              {/* The Action Button */}
+                              <button
+                                type="button"
+                                className="w-full text-white text-[11px] font-black py-2.5 rounded-xl shadow-md cursor-pointer transition-transform active:scale-95 mt-1"
+                                style={{ backgroundColor: orderButtonColor }}
+                              >
+                                {orderButtonText}
+                              </button>
+                              <span className="text-[8px] text-gray-400 text-center block">
+                                🔒 Aucun prépaiement exigé. Vous réglez à la livraison.
+                              </span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Testimonials Section */}
+                        {reviewsEnabled && (
+                          <div className="p-3 bg-[#FAF8FF] border-t border-[#F0EDFB] text-[10px]">
+                            <div className="flex items-center justify-between mb-1.5">
+                              <span className="font-extrabold text-[#241D5E]">Avis vérifiés</span>
+                              <div className="flex items-center gap-0.5 text-amber-500 text-[9px] font-black">
+                                <Star className="w-3 h-3 fill-amber-500" />
+                                <span>4.9 / 5</span>
+                              </div>
+                            </div>
+                            <div className="bg-white p-2 rounded-xl border border-[#E2DCF8] text-[9px]">
+                              <span className="font-bold block text-gray-800">Awa T. (Abidjan)</span>
+                              <span className="text-gray-500">"Article conforme, livré le lendemain matin. Super !"</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* FAQ Section */}
+                        {faqEnabled && (
+                          <div className="p-3 bg-white border-t border-[#F0EDFB] text-[10px]">
+                            <span className="font-extrabold text-[#241D5E] block mb-1">Questions fréquentes</span>
+                            <div className="bg-[#FAF8FF] p-2 rounded-xl border border-[#E2DCF8] text-[9px]">
+                              <span className="font-bold block text-[#16131F]">Puis-je tester le produit ?</span>
+                              <span className="text-gray-500">Oui, vous vérifiez votre colis avant tout paiement.</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="p-2.5 bg-[#16131F] text-white text-center text-[9px]">
+                          © 2026 {storeShopName || selectedStore?.name || 'Ma Boutique'} · Propulsé par Kolix COD
+                        </div>
+                      </div>
+                    ) : (
+                      /* Simulated Sub-Tab: Storefront in Mobile Frame */
+                      <div>
+                        {/* Store Mobile Header */}
+                        <div className="px-3.5 py-2.5 bg-[#1D1430] text-white flex justify-between items-center shrink-0 text-[10px]">
+                          <div className="font-extrabold flex items-center gap-1.5">
+                            {storeLogoUrl ? (
+                              <img src={storeLogoUrl} alt="Logo" className="w-4 h-4 rounded object-contain bg-white/20" />
+                            ) : (
+                              <span
+                                className="w-4 h-4 rounded-md flex items-center justify-center text-[9px] text-white font-black"
+                                style={{ backgroundColor: storePrimaryColor }}
+                              >
+                                {(storeShopName || selectedStore?.name || 'K').charAt(0)}
+                              </span>
+                            )}
+                            <span className="truncate max-w-[130px]">
+                              {storeShopName || selectedStore?.name || 'Ma Boutique'}
+                            </span>
+                          </div>
+                          <span className="text-[9px] text-[#10B981] font-bold">WhatsApp Direct</span>
+                        </div>
+
+                        {/* Store Hero Cover */}
+                        {storeBannerEnabled && (
+                          <div className="relative">
+                            <div className="h-24 w-full bg-linear-to-r from-[#241D5E] to-[#4B2FC9] overflow-hidden flex items-center justify-center text-white p-3">
+                              {storeBannerUrl ? (
+                                <img src={storeBannerUrl} alt="Couverture" className="w-full h-full object-cover" />
+                              ) : (
+                                <div className="text-center">
+                                  <span className="font-black text-xs block text-white drop-shadow-sm">
+                                    {storeShopName || selectedStore?.name || 'Boutique Officielle'}
+                                  </span>
+                                  <span className="text-[9px] text-white/80 line-clamp-1">
+                                    {storeSlogan}
+                                  </span>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Search & Categories Bar */}
+                        <div className="p-2.5 bg-white border-b border-[#F0EDFB] flex items-center gap-1 overflow-x-auto text-[9px]">
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-[#6C4CF1] text-white shrink-0">
+                            Tous
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-gray-100 text-gray-600 shrink-0">
+                            Nouveautés
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full font-bold bg-gray-100 text-gray-600 shrink-0">
+                            Promos
+                          </span>
+                        </div>
+
+                        {/* Store Products Grid */}
+                        {storeProductsEnabled && (
+                          <div className="p-3">
+                            <span className="text-[11px] font-black text-[#241D5E] block mb-2">
+                              Nos Produits Disponibles
+                            </span>
+                            <div className="grid grid-cols-2 gap-2">
+                              {(currentProducts.length > 0 ? currentProducts.slice(0, 4) : [targetProductForPreview]).map((prod) => (
+                                <div
+                                  key={prod.id}
+                                  className="bg-white rounded-xl p-2 border border-[#E2DCF8] shadow-xs flex flex-col justify-between"
+                                >
+                                  <div className="h-16 rounded-lg bg-[#FAF8FF] flex items-center justify-center text-2xl mb-1.5 overflow-hidden">
+                                    {prod.images && prod.images.length > 0 ? (
+                                      <img src={prod.images[0]} alt={prod.name} className="w-full h-full object-cover" />
+                                    ) : (
+                                      '📦'
+                                    )}
+                                  </div>
+                                  <span className="font-extrabold text-[10px] text-[#16131F] line-clamp-1">
+                                    {prod.name}
+                                  </span>
+                                  <span className="font-black text-[10px] mt-0.5" style={{ color: storePrimaryColor }}>
+                                    {prod.price.toLocaleString('fr-FR')} F
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="w-full text-white text-[9px] font-black py-1 rounded-lg mt-1.5 transition-transform cursor-pointer"
+                                    style={{ backgroundColor: storePrimaryColor }}
+                                  >
+                                    Voir la fiche
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Reassurance Section */}
+                        {storeReassuranceEnabled && (
+                          <div className="p-3 bg-[#FAF8FF] border-t border-[#F0EDFB] grid grid-cols-3 gap-1 text-center text-[8px]">
+                            <div className="bg-white p-1.5 rounded-lg border border-[#E2DCF8]">
+                              <span className="block text-sm">💵</span>
+                              <span className="font-bold text-[#16131F]">Payer à la livraison</span>
+                            </div>
+                            <div className="bg-white p-1.5 rounded-lg border border-[#E2DCF8]">
+                              <span className="block text-sm">🚀</span>
+                              <span className="font-bold text-[#16131F]">Livraison 24h</span>
+                            </div>
+                            <div className="bg-white p-1.5 rounded-lg border border-[#E2DCF8]">
+                              <span className="block text-sm">💬</span>
+                              <span className="font-bold text-[#16131F]">SAV WhatsApp</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="p-2.5 bg-[#16131F] text-white text-center text-[9px]">
+                          © 2026 {storeShopName || selectedStore?.name || 'Ma Boutique'} · Vitrine Kolix COD
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                /* SIMULATOR FRAME: DESKTOP WEB BROWSER MODE */
+                <div className="w-full bg-[#16131F] rounded-2xl p-3 shadow-2xl border border-[#3A3647]">
+                  {/* Browser Window Header */}
+                  <div className="flex items-center gap-2 mb-2 pb-1.5 border-b border-[#2C263B]">
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2.5 h-2.5 rounded-full bg-rose-500" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-amber-500" />
+                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    </div>
+                    <div className="flex-1 bg-[#231C33] rounded-lg px-3 py-1 text-[10px] text-gray-300 font-mono flex items-center justify-between">
+                      <span className="truncate">
+                        https://{selectedStore?.domain || 'maboutique.kolix.shop'}
+                        {cmsSubTab === 'product' ? `?product=${targetProductForPreview.slug || targetProductForPreview.id}` : ''}
+                      </span>
+                      <span className="text-[9px] text-[#10B981] font-bold">🔒 Sécurisé SSL</span>
+                    </div>
+                  </div>
+
+                  {/* Desktop Content Viewport */}
+                  <div className="bg-[#FAF9FE] rounded-xl overflow-hidden flex flex-col max-h-[600px] overflow-y-auto scrollbar-thin text-xs text-[#16131F]">
+                    {cmsSubTab === 'product' ? (
+                      /* Desktop Product Fiche View */
+                      <div className="p-4 sm:p-5 flex flex-col gap-4">
+                        {/* Top bar */}
+                        <div className="flex items-center justify-between pb-3 border-b border-gray-200">
+                          <div className="flex items-center gap-2">
+                            {ficheLogoUrl ? (
+                              <img src={ficheLogoUrl} alt="Logo" className="w-6 h-6 rounded object-contain" />
+                            ) : (
+                              <span
+                                className="w-6 h-6 rounded-lg text-white font-black flex items-center justify-center text-xs"
+                                style={{ backgroundColor: fichePrimaryColor }}
+                              >
+                                {(storeShopName || selectedStore?.name || 'K').charAt(0)}
+                              </span>
+                            )}
+                            <span className="font-extrabold text-sm text-[#16131F]">
+                              {storeShopName || selectedStore?.name || 'Ma Boutique'}
+                            </span>
+                          </div>
+                          <span className="text-xs font-bold text-[#1E7E51] bg-[#E8F8F0] px-3 py-1 rounded-full">
+                            Livraison Gratuite & Paiement COD
+                          </span>
+                        </div>
+
+                        {/* Banner */}
+                        {ficheBannerUrl && (
+                          <div className="w-full rounded-xl overflow-hidden">
+                            <img src={ficheBannerUrl} alt="Bannière" className="w-full h-32 object-cover rounded-xl" />
+                          </div>
+                        )}
+
+                        {/* 2-Column Product Layout */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                          {/* Left: Gallery & Info */}
+                          <div className="flex flex-col gap-3">
+                            {galleryEnabled && (
+                              <div className="bg-white rounded-2xl p-4 border border-[#E2DCF8] flex flex-col items-center justify-center relative">
+                                <span className="absolute top-3 left-3 bg-rose-500 text-white font-black text-[10px] px-2.5 py-0.5 rounded-full shadow-sm">
+                                  -35% RÉDUCTION
+                                </span>
+                                <div className="w-40 h-40 bg-[#FAF8FF] rounded-2xl flex items-center justify-center text-5xl shadow-inner my-2">
+                                  {targetProductForPreview.images && targetProductForPreview.images.length > 0 ? (
+                                    <img src={targetProductForPreview.images[0]} alt="Produit" className="w-full h-full object-cover rounded-2xl" />
+                                  ) : (
+                                    '📦'
+                                  )}
+                                </div>
+                              </div>
+                            )}
+
+                            {benefitsEnabled && (
+                              <div className="bg-white p-3.5 rounded-2xl border border-[#E2DCF8]">
+                                <span className="font-extrabold text-xs text-[#241D5E] block mb-1">
+                                  {benefitsTitle}
+                                </span>
+                                <p className="text-[11px] text-gray-600 leading-relaxed">
+                                  {benefitsText}
+                                </p>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Right: Details & Order Form */}
+                          <div className="flex flex-col gap-3">
+                            <div>
+                              <h4 className="text-base font-extrabold text-[#16131F]">
+                                {targetProductForPreview.name}
+                              </h4>
+                              <div className="flex items-center gap-2 mt-1">
+                                <span className="font-black text-base" style={{ color: fichePrimaryColor }}>
+                                  {targetProductForPreview.price.toLocaleString('fr-FR')} FCFA
+                                </span>
+                                <span className="line-through text-gray-400 text-xs">
+                                  {(targetProductForPreview.priceOld || Math.round(targetProductForPreview.price * 1.5)).toLocaleString('fr-FR')} FCFA
+                                </span>
+                              </div>
+                            </div>
+
+                            {countdownEnabled && (
+                              <div className="p-2.5 rounded-xl bg-[#1D1430] text-white text-xs flex items-center gap-2">
+                                <Clock className="w-4 h-4 text-amber-400" />
+                                <span>Offre flash renouvelée chaque jour : Expire à minuit !</span>
+                              </div>
+                            )}
+
+                            {orderFormEnabled && (
+                              <div className="bg-white p-4 rounded-2xl border border-[#E2DCF8] shadow-sm space-y-2.5">
+                                <span className="font-extrabold text-xs text-[#241D5E] block">
+                                  Commander – Paiement à la livraison
+                                </span>
+                                <div className="space-y-1.5">
+                                  {formFields.map(f => (
+                                    <div key={f.id} className="flex flex-col gap-0.5">
+                                      <span className="text-[10px] font-bold text-gray-700">
+                                        {f.label} {f.required && <span className="text-rose-500">*</span>}
+                                      </span>
+                                      <div className="h-7 bg-[#FAF8FF] rounded-lg border border-[#E2DCF8] text-[10px] text-gray-400 flex items-center px-2.5">
+                                        {f.placeholder}
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                                <button
+                                  type="button"
+                                  className="w-full text-white text-xs font-black py-2.5 rounded-xl shadow-md cursor-pointer transition-transform"
+                                  style={{ backgroundColor: orderButtonColor }}
+                                >
+                                  {orderButtonText}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="p-3 bg-[#16131F] text-white text-center text-xs rounded-xl mt-2">
+                          © 2026 {storeShopName || selectedStore?.name || 'Ma Boutique'} · Propulsé par Kolix COD
+                        </div>
+                      </div>
+                    ) : (
+                      /* Desktop Storefront View */
+                      <div className="p-4 sm:p-5 flex flex-col gap-4">
+                        {/* Store Nav */}
+                        <div className="flex items-center justify-between pb-3 border-b border-gray-200">
+                          <div className="flex items-center gap-2.5">
+                            {storeLogoUrl ? (
+                              <img src={storeLogoUrl} alt="Logo" className="w-8 h-8 rounded-lg object-contain" />
+                            ) : (
+                              <span
+                                className="w-8 h-8 rounded-xl text-white font-black flex items-center justify-center text-sm"
+                                style={{ backgroundColor: storePrimaryColor }}
+                              >
+                                {(storeShopName || selectedStore?.name || 'K').charAt(0)}
+                              </span>
+                            )}
+                            <div>
+                              <h4 className="font-extrabold text-sm text-[#16131F]">
+                                {storeShopName || selectedStore?.name || 'Ma Boutique'}
+                              </h4>
+                              <span className="text-[10px] text-gray-500">Boutique Officielle</span>
+                            </div>
+                          </div>
+                          <span className="text-xs font-bold text-[#10B981] bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
+                            WhatsApp : {storeWhatsapp}
+                          </span>
+                        </div>
+
+                        {/* Cover Hero */}
+                        {storeBannerEnabled && (
+                          <div className="w-full h-36 rounded-2xl overflow-hidden bg-linear-to-r from-[#241D5E] to-[#6C4CF1] flex items-center justify-center p-4 text-white text-center">
+                            {storeBannerUrl ? (
+                              <img src={storeBannerUrl} alt="Couverture" className="w-full h-full object-cover" />
+                            ) : (
+                              <div>
+                                <h3 className="text-lg font-black">{storeShopName || selectedStore?.name}</h3>
+                                <p className="text-xs text-white/80 max-w-md mt-1">{storeSlogan}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Products Grid */}
+                        {storeProductsEnabled && (
+                          <div className="flex flex-col gap-3">
+                            <span className="font-extrabold text-sm text-[#241D5E]">
+                              Tous nos articles disponibles
+                            </span>
+                            <div className="grid grid-cols-3 gap-3">
+                              {(currentProducts.length > 0 ? currentProducts.slice(0, 3) : [targetProductForPreview]).map(prod => (
+                                <div key={prod.id} className="bg-white p-3 rounded-2xl border border-[#E2DCF8] flex flex-col justify-between">
+                                  <div className="h-24 bg-[#FAF8FF] rounded-xl flex items-center justify-center text-3xl mb-2">
+                                    {prod.images && prod.images.length > 0 ? (
+                                      <img src={prod.images[0]} alt={prod.name} className="w-full h-full object-cover rounded-xl" />
+                                    ) : (
+                                      '📦'
+                                    )}
+                                  </div>
+                                  <span className="font-extrabold text-xs text-[#16131F] line-clamp-1">{prod.name}</span>
+                                  <span className="font-black text-xs mt-0.5" style={{ color: storePrimaryColor }}>
+                                    {prod.price.toLocaleString('fr-FR')} FCFA
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="w-full text-white text-xs font-bold py-1.5 rounded-xl mt-2 cursor-pointer"
+                                    style={{ backgroundColor: storePrimaryColor }}
+                                  >
+                                    Voir la fiche
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Reassurance */}
+                        {storeReassuranceEnabled && (
+                          <div className="grid grid-cols-3 gap-3 p-3 bg-white rounded-2xl border border-[#E2DCF8] text-center text-xs">
+                            <div>
+                              <span className="text-base block">💵</span>
+                              <span className="font-bold text-[#16131F]">Paiement à la livraison</span>
+                            </div>
+                            <div>
+                              <span className="text-base block">🚚</span>
+                              <span className="font-bold text-[#16131F]">Livraison Express 24h</span>
+                            </div>
+                            <div>
+                              <span className="text-base block">🛡️</span>
+                              <span className="font-bold text-[#16131F]">Garantie Satisfait</span>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Footer */}
+                        <div className="p-3 bg-[#16131F] text-white text-center text-xs rounded-xl">
+                          © 2026 {storeShopName || selectedStore?.name} · Vitrine Kolix COD
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 4: DOMAINE & FORMULAIRE COD */}
+      {/* TAB 3: DOMAINE & FORMULAIRE COD                                           */}
       {/* ========================================================================= */}
       {activeTab === 'domains' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start max-w-5xl">

@@ -189,41 +189,87 @@ export const storeApi = {
 
   async getCustomization(storeId: string): Promise<StoreCustomization> {
     try {
+      const savedLocal = localStorage.getItem(`kolix_store_custom_${storeId}`);
+      let localData: any = null;
+      if (savedLocal) {
+        try {
+          localData = JSON.parse(savedLocal);
+        } catch {}
+      }
+
       const res = await apiClient.get<{ data: any }>(API_ENDPOINTS.STORE.CUSTOMIZATION(storeId));
       if (res?.data) {
-        return {
+        const merged: StoreCustomization = {
           storeId: String(res.data.shop_id || storeId),
-          logoUrl: res.data.logo_url,
-          bannerUrl: res.data.banner_url,
-          primaryColor: res.data.primary_color || '#6C4CF1',
-          sections: res.data.sections || customizationCache.sections
+          logoUrl: res.data.logo_url || localData?.logoUrl,
+          bannerUrl: res.data.banner_url || localData?.bannerUrl,
+          primaryColor: res.data.primary_color || localData?.primaryColor || '#6C4CF1',
+          sections: res.data.sections || localData?.sections || customizationCache.sections,
+          shopName: res.data.shop_name || localData?.shopName,
+          slogan: res.data.slogan || localData?.slogan,
+          whatsappPhone: res.data.whatsapp_phone || localData?.whatsappPhone,
+          bannerEnabled: res.data.banner_enabled ?? localData?.bannerEnabled ?? true,
+          productsEnabled: res.data.products_enabled ?? localData?.productsEnabled ?? true,
+          reassuranceEnabled: res.data.reassurance_enabled ?? localData?.reassuranceEnabled ?? true
         };
+        try {
+          localStorage.setItem(`kolix_store_custom_${storeId}`, JSON.stringify(merged));
+        } catch {}
+        return merged;
       }
-      return { ...customizationCache, storeId };
+      return localData || { ...customizationCache, storeId };
     } catch {
+      try {
+        const savedLocal = localStorage.getItem(`kolix_store_custom_${storeId}`);
+        if (savedLocal) {
+          return JSON.parse(savedLocal);
+        }
+      } catch {}
       return { ...customizationCache, storeId };
     }
   },
 
   async saveCustomization(storeId: string, custom: Partial<StoreCustomization>): Promise<StoreCustomization> {
     try {
+      const existing = await this.getCustomization(storeId);
+      const updated: StoreCustomization = {
+        ...existing,
+        ...custom,
+        storeId
+      };
+
       const payload: any = {
-        primary_color: custom.primaryColor,
-        logo_url: custom.logoUrl,
-        banner_url: custom.bannerUrl,
-        sections: custom.sections
+        primary_color: updated.primaryColor,
+        logo_url: updated.logoUrl,
+        banner_url: updated.bannerUrl,
+        sections: updated.sections,
+        shop_name: updated.shopName,
+        slogan: updated.slogan,
+        whatsapp_phone: updated.whatsappPhone,
+        banner_enabled: updated.bannerEnabled,
+        products_enabled: updated.productsEnabled,
+        reassurance_enabled: updated.reassuranceEnabled
       };
-      const res = await apiClient.put<{ data: any }>(API_ENDPOINTS.STORE.CUSTOMIZATION(storeId), payload);
-      return {
-        storeId,
-        logoUrl: res.data?.logo_url,
-        bannerUrl: res.data?.banner_url,
-        primaryColor: res.data?.primary_color || '#6C4CF1',
-        sections: res.data?.sections || custom.sections || []
-      };
+
+      try {
+        await apiClient.put<{ data: any }>(API_ENDPOINTS.STORE.CUSTOMIZATION(storeId), payload);
+      } catch (err) {
+        console.warn('API saveCustomization warning:', err);
+      }
+
+      try {
+        localStorage.setItem(`kolix_store_custom_${storeId}`, JSON.stringify(updated));
+      } catch {}
+
+      customizationCache = updated;
+      return updated;
     } catch {
-      customizationCache = { ...customizationCache, ...custom, storeId };
-      return { ...customizationCache };
+      const fallback: StoreCustomization = { ...customizationCache, ...custom, storeId };
+      try {
+        localStorage.setItem(`kolix_store_custom_${storeId}`, JSON.stringify(fallback));
+      } catch {}
+      customizationCache = fallback;
+      return fallback;
     }
   },
 

@@ -32,7 +32,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
   const shopParam = searchParams.get('shop') || searchParams.get('s') || searchParams.get('store');
 
   const [currentStore, setCurrentStore] = useState<MerchantStore | null>(null);
-  const [storeCustom, setStoreCustom] = useState<{ logoUrl?: string; bannerUrl?: string; primaryColor?: string } | null>(null);
+  const [storeCustom, setStoreCustom] = useState<any>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -73,11 +73,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
           try {
             const custom = await storeApi.getCustomization(targetId);
             if (isMounted && custom) {
-              setStoreCustom({
-                logoUrl: custom.logoUrl,
-                bannerUrl: custom.bannerUrl,
-                primaryColor: custom.primaryColor
-              });
+              setStoreCustom(custom);
             }
           } catch {}
         }
@@ -105,11 +101,17 @@ export const BoutiqueStorefrontPage: React.FC = () => {
   }, [shopParam, stores, activeStore]);
 
   // Nom, initiales et couleurs de la boutique
-  const shopName = currentStore?.name || "Boutique Officielle";
+  const shopName = storeCustom?.shopName || currentStore?.name || "Boutique Officielle";
+  const shopSlogan = storeCustom?.slogan || "Votre boutique officielle pour des articles authentiques, soigneusement sélectionnés et garantis. Livraison rapide avec remise en main propre partout en Côte d’Ivoire.";
+  const shopWhatsapp = storeCustom?.whatsappPhone || "2250708091011";
+  const bannerEnabled = storeCustom?.bannerEnabled ?? true;
+  const productsEnabled = storeCustom?.productsEnabled ?? true;
+  const reassuranceEnabled = storeCustom?.reassuranceEnabled ?? true;
+
   const shopInitials = shopName
     .trim()
     .split(/\s+/)
-    .map(w => w[0])
+    .map((w: string) => w[0])
     .join('')
     .slice(0, 2)
     .toUpperCase() || 'BK';
@@ -219,7 +221,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
           {/* Contact WhatsApp & Support */}
           <div className="flex items-center gap-2 sm:gap-3">
             <a
-              href={`https://wa.me/2250708091011?text=${encodeURIComponent(`Bonjour ${shopName}, je visite votre boutique en ligne et j'aimerais avoir plus de renseignements.`)}`}
+              href={`https://wa.me/${shopWhatsapp.replace(/\D/g, '')}?text=${encodeURIComponent(`Bonjour ${shopName}, je visite votre boutique en ligne et j'aimerais avoir plus de renseignements.`)}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 px-3.5 py-2 sm:px-4 sm:py-2.5 rounded-full bg-[#E3F4EC] hover:bg-[#D0EEDF] text-[#1E5E3F] text-xs font-bold transition-all shadow-xs"
@@ -298,7 +300,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-[#5E5A70] font-medium max-w-2xl leading-relaxed">
-                  Votre boutique officielle pour des articles authentiques, soigneusement sélectionnés et garantis. Livraison rapide avec remise en main propre partout en Côte d’Ivoire.
+                  {shopSlogan}
                 </p>
               </div>
             </div>
