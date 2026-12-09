@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { WalletSummary, WalletTransaction, PayoutAccount } from '../types/wallet';
 import { walletApi } from '../api/wallet.api';
+import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 
@@ -18,13 +19,21 @@ interface WalletContextType {
 const WalletContext = createContext<WalletContextType | undefined>(undefined);
 
 export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [summary, setSummary] = useState<WalletSummary | null>(null);
   const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [accounts, setAccounts] = useState<PayoutAccount[]>([]);
   const [isWithdrawModalOpen, setIsWithdrawModalOpen] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
-  const refreshWallet = async () => {
+  const refreshWallet = useCallback(async () => {
+    if (!token) {
+      setSummary(null);
+      setTransactions([]);
+      setAccounts([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
       const [sum, txs, accs] = await Promise.all([
@@ -40,11 +49,18 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
+    if (!token) {
+      setSummary(null);
+      setTransactions([]);
+      setAccounts([]);
+      setIsLoading(false);
+      return;
+    }
     refreshWallet();
-  }, []);
+  }, [token, user?.id, refreshWallet]);
 
   const withdrawFunds = async (amount: number, accountId: string) => {
     try {

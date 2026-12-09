@@ -67,9 +67,15 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   const [partnersCount, setPartnersCount] = useState<number>(0);
   const [usersCount, setUsersCount] = useState<number>(1);
 
-  // Récupération asynchrone des compteurs pour Partenaire, Utilisateurs et Produits
+  // Récupération asynchrone des compteurs pour Partenaire, Utilisateurs et Produits (synchronisée sur le compte actif)
   useEffect(() => {
     let isMounted = true;
+    setProductsCount(0);
+    setPartnersCount(0);
+    setUsersCount(1);
+
+    if (!user?.id || user.id === 'usr_01') return;
+
     Promise.allSettled([
       affiliatesApi.getSummary(),
       usersApi.getCollaborators(),
@@ -91,7 +97,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
     });
 
     return () => { isMounted = false; };
-  }, []);
+  }, [user?.id, user?.currentShop?.id]);
 
   const shop = user?.currentShop || {
     id: '',

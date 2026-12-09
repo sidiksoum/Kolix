@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { API_ENDPOINTS } from './endpoints';
 import { Product, ProductStatus, CreateProductDto } from '../types/product';
+import { SESSION_CHANGED_EVENT } from '../utils/sessionCleanup';
 
 // Clear any stale mock data in localStorage
 try {
@@ -28,11 +29,15 @@ function normalizeProduct(raw: any): Product {
     hasCountdown: Boolean(raw.has_countdown ?? raw.hasCountdown),
     images: Array.isArray(raw.images) ? raw.images : [],
     description: raw.description || '',
-    fiche_produit: raw.fiche_produit || undefined
-  };
+    fiche_produit: raw.fiche_produit || undefined,
+    ...(raw.shop_name ? { shop_name: raw.shop_name } : {}),
+    ...(raw.shop_domain ? { shop_domain: raw.shop_domain } : {}),
+    ...(raw.shop_logo ? { shop_logo: raw.shop_logo } : {})
+  } as Product;
 }
 
 let productsCache: Product[] = (() => {
+  if (!localStorage.getItem('kolix_token')) return [];
   const saved = localStorage.getItem('kolix_products');
   if (saved) {
     try {
@@ -45,12 +50,23 @@ let productsCache: Product[] = (() => {
   return [];
 })();
 
+if (typeof window !== 'undefined') {
+  window.addEventListener(SESSION_CHANGED_EVENT, () => {
+    productsCache = [];
+  });
+}
+
 function persist() {
+  if (!apiClient.getToken()) return;
   localStorage.setItem('kolix_products', JSON.stringify(productsCache));
 }
 
 export const productsApi = {
   async getAll(): Promise<Product[]> {
+    if (!apiClient.getToken()) {
+      productsCache = [];
+      return [];
+    }
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.PRODUCTS.BASE);
       const list = Array.isArray(res.data) ? res.data : (Array.isArray(res) ? res : []);
@@ -58,29 +74,36 @@ export const productsApi = {
       productsCache = normalized;
       persist();
       return normalized;
-    } catch (err) {
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        productsCache = [];
+        return [];
+      }
       console.warn('API getAll fallback to cache:', err);
       return [...productsCache];
     }
   },
 
   async getByIdOrSlug(idOrSlug: string): Promise<Product | null> {
+    const cleanRef = idOrSlug.trim();
+    if (!cleanRef) return null;
+
     try {
-      // Try public endpoint first for storefront rendering
-      const res = await apiClient.get<any>(`/api/v1/public/product/${idOrSlug}`);
+      // Appel strictement public (sans jeton marchand pour éviter toute fuite cross-tenant)
+      const res = await apiClient.get<any>(`/api/v1/public/product/${encodeURIComponent(cleanRef)}`, undefined, { skipAuth: true });
       if (res?.data) {
         return normalizeProduct(res.data);
       }
-    } catch {
-      // Try detail endpoint
-      try {
-        const res = await apiClient.get<any>(API_ENDPOINTS.PRODUCTS.DETAIL(idOrSlug));
-        if (res?.data) return normalizeProduct(res.data);
-      } catch {}
+    } catch (err: any) {
+      // Si connecté et que l'ID est un UUID, tenter l'endpoint détaillé du marchand (ex: produit en brouillon)
+      if (apiClient.getToken() && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanRef)) {
+        try {
+          const res = await apiClient.get<any>(API_ENDPOINTS.PRODUCTS.DETAIL(cleanRef));
+          if (res?.data) return normalizeProduct(res.data);
+        } catch {}
+      }
     }
-    // Fallback search in cache
-    const found = productsCache.find(p => p.id === idOrSlug || p.slug === idOrSlug);
-    return found || null;
+    return null;
   },
 
   async bulkUpdateStatus(ids: string[], status: ProductStatus): Promise<Product[]> {

@@ -1,104 +1,72 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { useSearchParams, useParams, Link } from 'react-router-dom';
 import { useStore } from '../../context/StoreContext';
-import { productsApi } from '../../api/products.api';
 import { storeApi } from '../../api/store.api';
 import { Product } from '../../types/product';
-import { MerchantStore } from '../../types/store';
+import { MerchantStore, StoreCustomization } from '../../types/store';
 import { 
   Store, 
   ShoppingBag, 
   ShieldCheck, 
   Truck, 
-  Phone, 
   ArrowRight, 
   CheckCircle2, 
-  Star, 
   Search, 
-  Sparkles, 
-  ExternalLink,
   MessageCircle,
-  Clock,
   Banknote,
-  Tag
+  RefreshCw
 } from 'lucide-react';
 import { formatFCFA } from '../../utils/formatters';
 
 export const BoutiqueStorefrontPage: React.FC = () => {
   const [searchParams] = useSearchParams();
-  const navigate = useNavigate();
-  const { stores, activeStore } = useStore();
+  const params = useParams<{ shopId?: string }>();
+  const { activeStore, stores } = useStore();
 
-  const shopParam = searchParams.get('shop') || searchParams.get('s') || searchParams.get('store');
+  const urlShopParam = searchParams.get('shop') || searchParams.get('s') || searchParams.get('store') || params.shopId || '';
 
   const [currentStore, setCurrentStore] = useState<MerchantStore | null>(null);
-  const [storeCustom, setStoreCustom] = useState<any>(null);
+  const [storeCustom, setStoreCustom] = useState<StoreCustomization | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [notFound, setNotFound] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
 
-  // Trouver la boutique correspondante
-  useEffect(() => {
-    let isMounted = true;
-    const loadBoutiqueData = async () => {
-      setIsLoading(true);
-      try {
-        let matched: MerchantStore | undefined = undefined;
-        if (shopParam) {
-          matched = stores.find(s => s.id === shopParam || s.domain === shopParam || s.slug === shopParam);
-        }
-        if (!matched && activeStore) {
-          matched = activeStore;
-        }
-        if (!matched && stores.length > 0) {
-          matched = stores[0];
-        }
+  const resolvedShopRef = urlShopParam || activeStore?.id || stores[0]?.id || '';
 
-        // Si introuvable dans le state local, tenter l'API
-        if (!matched && shopParam) {
-          try {
-            const all = await storeApi.getMyStores();
-            matched = all.find(s => s.id === shopParam || s.domain === shopParam || s.slug === shopParam);
-          } catch {}
-        }
+  const loadBoutiqueData = useCallback(async () => {
+    if (!resolvedShopRef) {
+      setIsLoading(false);
+      setNotFound(true);
+      return;
+    }
 
-        if (isMounted) {
-          if (matched) setCurrentStore(matched);
-        }
-
-        // Charger la personnalisation (bannière & logo)
-        const targetId = matched?.id || shopParam;
-        if (targetId) {
-          try {
-            const custom = await storeApi.getCustomization(targetId);
-            if (isMounted && custom) {
-              setStoreCustom(custom);
-            }
-          } catch {}
-        }
-
-        // Charger les produits de la boutique
-        const allProds = await productsApi.getAll();
-        if (isMounted) {
-          if (Array.isArray(allProds) && allProds.length > 0) {
-            // Filtrer par boutique si les produits ont un shop_id
-            const storeProds = targetId 
-              ? allProds.filter(p => !p.shop_id || p.shop_id === targetId)
-              : allProds;
-            setProducts(storeProds.length > 0 ? storeProds : allProds);
-          }
-        }
-      } catch (err) {
-        console.error('Erreur chargement vitrine boutique', err);
-      } finally {
-        if (isMounted) setIsLoading(false);
+    setIsLoading(true);
+    setNotFound(false);
+    try {
+      const publicData = await storeApi.getPublicStore(resolvedShopRef);
+      if (publicData) {
+        setCurrentStore(publicData.store);
+        setStoreCustom(publicData.customization);
+        setProducts(publicData.products);
+      } else {
+        setCurrentStore(null);
+        setStoreCustom(null);
+        setProducts([]);
+        setNotFound(true);
       }
-    };
+    } catch (err) {
+      console.error('Erreur chargement vitrine boutique', err);
+      setNotFound(true);
+    } finally {
+      setIsLoading(false);
+    }
+  }, [resolvedShopRef]);
 
+  useEffect(() => {
     loadBoutiqueData();
-    return () => { isMounted = false; };
-  }, [shopParam, stores, activeStore]);
+  }, [loadBoutiqueData]);
 
   // Nom, initiales et couleurs de la boutique
   const shopName = storeCustom?.shopName || currentStore?.name || "Boutique Officielle";
@@ -129,7 +97,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
     return ['Tous', ...Array.from(set)];
   }, [products]);
 
-  // Filtrage des produits
+  // Filtrage des produits réels uniquement (jamais de produit mock BlendGo)
   const filteredProducts = useMemo(() => {
     return products.filter(p => {
       const matchCat = selectedCategory === 'Tous' || p.category === selectedCategory;
@@ -140,33 +108,33 @@ export const BoutiqueStorefrontPage: React.FC = () => {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  // Fallback de produits typé si aucun produit n'est créé
-  const fallbackProduct: Product = {
-    id: "BLENDGO-400",
-    slug: "blendgo-mixeur-portable",
-    name: "BlendGo – Mixeur portable 400 ml",
-    price: 15900,
-    priceOld: 25000,
-    category: "Électronique & Maison",
-    stockQuantity: 14,
-    description: "Préparez vos jus frais et smoothies partout en 30 secondes. Sans fil, 6 lames inox, batterie USB-C longue durée.",
-    status: 'Actif',
-    stockMain: '14 en stock',
-    stockRest: 'Rayon boutique',
-    sales30d: 48,
-    type: 'Simple',
-    hasCountdown: true,
-    images: [],
-    fiche_produit: undefined
-  };
-
-  const displayProducts: Product[] = filteredProducts.length > 0 ? filteredProducts : [fallbackProduct];
-
   if (isLoading) {
     return (
       <div className="min-h-screen bg-[#FAF9FE] flex flex-col items-center justify-center gap-3">
         <div className="w-12 h-12 border-4 border-[#6C4CF1] border-t-transparent rounded-full animate-spin" />
         <span className="text-sm font-bold text-[#241D5E]">Chargement de la boutique en ligne…</span>
+      </div>
+    );
+  }
+
+  if (notFound || !currentStore) {
+    return (
+      <div className="min-h-screen bg-[#FAF9FE] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <div className="w-16 h-16 rounded-3xl bg-[#EEE9FF] text-[#6C4CF1] flex items-center justify-center">
+          <Store className="w-8 h-8" />
+        </div>
+        <h1 className="text-2xl font-black text-[#16131F]">Boutique introuvable ou indisponible</h1>
+        <p className="text-sm text-[#5E5A70] max-w-md">
+          Impossible de récupérer les informations de cette boutique pour le moment. Vérifiez le lien ou réessayez.
+        </p>
+        <button
+          type="button"
+          onClick={loadBoutiqueData}
+          className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#6C4CF1] hover:bg-[#5B3FD6] text-white text-sm font-extrabold cursor-pointer shadow-kolix-cta"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span>Réessayer le chargement</span>
+        </button>
       </div>
     );
   }
@@ -237,6 +205,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex flex-col gap-8">
         
         {/* 3. SECTION BIEN HORIZONTALE POUR IMAGE DE COUVERTURE & DETAILS DE LA BOUTIQUE */}
+        {bannerEnabled && (
         <section className="bg-white rounded-3xl border border-[#E2DCF8] shadow-kolix-sm overflow-hidden flex flex-col">
           {/* A. Bannière horizontale panoramique */}
           <div className="relative w-full h-44 sm:h-64 md:h-72 lg:h-80 bg-gradient-to-r from-[#241D5E] via-[#483594] to-[#6C4CF1] overflow-hidden flex items-center justify-center">
@@ -318,8 +287,10 @@ export const BoutiqueStorefrontPage: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
 
         {/* 4. SECTION PRODUITS DE LA BOUTIQUE AVEC CARDS DÉTAILLÉES */}
+        {productsEnabled && (
         <section className="flex flex-col gap-6">
           {/* En-tête de section avec recherche et filtres */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -329,7 +300,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
                   Nos Produits Disponibles
                 </h3>
                 <span className="text-xs font-extrabold bg-[#EEE9FF] text-[#6C4CF1] px-3 py-1 rounded-full">
-                  {displayProducts.length} article(s)
+                  {filteredProducts.length} article(s)
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-[#5E5A70] font-medium mt-1">
@@ -372,8 +343,21 @@ export const BoutiqueStorefrontPage: React.FC = () => {
           )}
 
           {/* Grille des Cards Produits */}
+          {filteredProducts.length === 0 ? (
+            <div className="bg-white rounded-3xl border border-dashed border-[#D9D3F5] p-10 text-center flex flex-col items-center gap-3">
+              <ShoppingBag className="w-10 h-10 text-[#6C4CF1]/50" />
+              <h4 className="font-extrabold text-base text-[#16131F]">
+                {products.length === 0 ? 'Aucun produit disponible pour le moment' : 'Aucun article ne correspond à votre recherche'}
+              </h4>
+              <p className="text-xs text-[#5E5A70] max-w-md">
+                {products.length === 0
+                  ? 'Cette boutique n’a pas encore publié d’article actif dans son catalogue.'
+                  : 'Essayez de modifier votre recherche ou de réinitialiser le filtre de catégorie.'}
+              </p>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {displayProducts.map((prod) => {
+            {filteredProducts.map((prod) => {
               const productUrl = `/boutique-en-ligne?shop=${encodeURIComponent(currentStore?.id || 'shop')}&product=${encodeURIComponent(prod.slug || prod.id)}`;
               const mainImage = (Array.isArray(prod.images) && prod.images.length > 0) ? prod.images[0] : null;
               const discountPct = prod.priceOld && prod.priceOld > prod.price 
@@ -476,9 +460,12 @@ export const BoutiqueStorefrontPage: React.FC = () => {
               );
             })}
           </div>
+          )}
         </section>
+        )}
 
         {/* 5. Section de Réassurance Commerciale */}
+        {reassuranceEnabled && (
         <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#E2DCF8] shadow-kolix-sm grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="flex items-start gap-3.5">
             <span className="w-10 h-10 rounded-2xl bg-[#EEE9FF] text-[#6C4CF1] flex items-center justify-center shrink-0">
@@ -520,6 +507,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
             </div>
           </div>
         </section>
+        )}
       </main>
 
       {/* 6. Footer de la boutique */}

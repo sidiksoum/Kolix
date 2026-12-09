@@ -49,11 +49,12 @@ const DEFAULT_CAMPAIGNS: WhatsAppCampaignItem[] = [];
 
 export const whatsappApi = {
   async getCampaigns(): Promise<WhatsAppCampaignItem[]> {
+    if (!apiClient.getToken()) return [];
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.WHATSAPP.CAMPAIGNS);
-      const items = res?.data || res;
-      if (Array.isArray(items) && items.length > 0) {
-        return items.map((c: any) => ({
+      const items = res?.data ?? res;
+      if (Array.isArray(items)) {
+        const mapped = items.map((c: any) => ({
           id: c.id,
           name: c.name,
           target_type: c.target_type,
@@ -65,17 +66,21 @@ export const whatsappApi = {
           read_count: c.read_count ?? 0,
           created_at: c.created_at || new Date().toISOString()
         }));
+        try {
+          localStorage.setItem(STORAGE_KEY_CAMPAIGNS, JSON.stringify(mapped));
+        } catch {}
+        return mapped;
       }
-    } catch {
-      // Fallback local
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) return [];
     }
 
-    // Récupérer depuis localStorage ou defaults
+    // Repli local uniquement si le réseau a échoué (hors 401)
     try {
       const saved = localStorage.getItem(STORAGE_KEY_CAMPAIGNS);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) return parsed;
       }
     } catch {}
 
@@ -127,13 +132,19 @@ export const whatsappApi = {
   },
 
   async getAudiences(): Promise<SavedAudienceItem[]> {
+    if (!apiClient.getToken()) return [];
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.WHATSAPP.AUDIENCES);
-      const items = res?.data || res;
-      if (Array.isArray(items) && items.length > 0) {
+      const items = res?.data ?? res;
+      if (Array.isArray(items)) {
+        try {
+          localStorage.setItem(STORAGE_KEY_AUDIENCES, JSON.stringify(items));
+        } catch {}
         return items;
       }
-    } catch {}
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) return [];
+    }
 
     try {
       const saved = localStorage.getItem(STORAGE_KEY_AUDIENCES);

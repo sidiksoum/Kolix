@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { Order, OrderStatus, CreateOrderDto } from '../types/order';
 import { ordersApi } from '../api/orders.api';
 import { useRealtime } from './RealtimeContext';
+import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 
@@ -23,12 +24,19 @@ const OrdersContext = createContext<OrdersContextType | undefined>(undefined);
 
 export const OrdersProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { subscribe } = useRealtime();
+  const { token, user } = useAuth();
   const [orders, setOrders] = useState<Order[]>([]);
-  const [selectedOrderId, setSelectedOrderId] = useState<string | null>('KX-1048');
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<string>('all');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const refreshOrders = useCallback(async (showSpinner = true) => {
+    if (!token) {
+      setOrders([]);
+      setSelectedOrderId(null);
+      setIsLoading(false);
+      return;
+    }
     try {
       if (showSpinner) setIsLoading(true);
       const data = await ordersApi.getAll();
@@ -38,11 +46,17 @@ export const OrdersProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
+    if (!token) {
+      setOrders([]);
+      setSelectedOrderId(null);
+      setIsLoading(false);
+      return;
+    }
     refreshOrders(true);
-  }, [refreshOrders]);
+  }, [token, user?.id, refreshOrders]);
 
   // Écoute des mises à jour temps réel via WebSocket
   useEffect(() => {

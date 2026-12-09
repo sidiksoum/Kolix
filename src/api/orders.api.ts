@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { API_ENDPOINTS } from './endpoints';
 import { Order, OrderStatus, CreateOrderDto } from '../types/order';
+import { SESSION_CHANGED_EVENT } from '../utils/sessionCleanup';
 
 // Clear any stale mock data in localStorage
 try {
@@ -11,6 +12,7 @@ try {
 } catch {}
 
 let ordersCache: Order[] = (() => {
+  if (!localStorage.getItem('kolix_token')) return [];
   const saved = localStorage.getItem('kolix_orders');
   if (saved) {
     try {
@@ -23,7 +25,14 @@ let ordersCache: Order[] = (() => {
   return [];
 })();
 
+if (typeof window !== 'undefined') {
+  window.addEventListener(SESSION_CHANGED_EVENT, () => {
+    ordersCache = [];
+  });
+}
+
 function persist() {
+  if (!apiClient.getToken()) return;
   localStorage.setItem('kolix_orders', JSON.stringify(ordersCache));
 }
 
@@ -68,6 +77,10 @@ function mapBackendOrderToFrontend(item: any): Order {
 
 export const ordersApi = {
   async getAll(): Promise<Order[]> {
+    if (!apiClient.getToken()) {
+      ordersCache = [];
+      return [];
+    }
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.ORDERS.BASE);
       const items = res?.data || res;
@@ -78,7 +91,11 @@ export const ordersApi = {
         return mapped;
       }
       return [...ordersCache];
-    } catch {
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        ordersCache = [];
+        return [];
+      }
       return [...ordersCache];
     }
   },
@@ -174,38 +191,40 @@ export const ordersApi = {
       quantity: 1
     };
 
-    let backendData: any = null;
-    try {
-      const res = await apiClient.post<any>(API_ENDPOINTS.ORDERS.BASE, payload);
-      backendData = res?.data || res;
-    } catch {
-      try {
-        const pubRes = await apiClient.post<any>('/api/v1/public/orders/checkout', payload);
-        backendData = pubRes?.data || pubRes;
-      } catch {
-        // Offline
-      }
-    }
-
-    const newOrder: Order = backendData
-      ? mapBackendOrderToFrontend(backendData)
-      : {
-          id: `KX-${Math.floor(1000 + Math.random() * 9000)}`,
-          date: 'Aujourd’hui · ' + new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
-          client: dto.client,
-          phone: dto.phone,
-          city: dto.city,
-          place: dto.place,
-          product: dto.product,
-          amount: dto.amount,
-          status: 'En cours',
-          note: dto.note || '—',
-          paid: null,
-          paymentMode: 'COD_CASH'
-        };
+    const res = await apiClient.post<any>(API_ENDPOINTS.ORDERS.BASE, payload);
+    const backendData = res?.data || res;
+    const newOrder = mapBackendOrderToFrontend(backendData);
 
     ordersCache.unshift(newOrder);
     persist();
     return newOrder;
+  },
+
+  /**
+   * Création d'une commande depuis la vitrine / fiche produit publique.
+   * Appelle directement /api/v1/public/orders/checkout SANS jeton d'authentification marchand
+   * afin d'éviter toute confusion avec un autre compte connecté dans le même navigateur.
+   */
+  async createPublicOrder(dto: CreateOrderDto & { offer?: string; quantity?: number }): Promise<Order> {
+    const isUuid = (val?: string) => Boolean(val && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(val));
+    const payload = {
+      shop_id: isUuid(dto.shop_id) ? dto.shop_id : undefined,
+      shop_domain_or_slug: dto.shop_slug || (!isUuid(dto.shop_id) ? dto.shop_id : undefined),
+      product_id: isUuid(dto.product_id) ? dto.product_id : undefined,
+      client_name: dto.client,
+      client_phone: dto.phone,
+      city: dto.city,
+      delivery_place: dto.place,
+      product_name: dto.product,
+      offer: dto.offer,
+      quantity: dto.quantity || 1,
+      amount: dto.amount,
+      note: dto.note || '',
+      payment_mode: 'COD_CASH'
+    };
+
+    const pubRes = await apiClient.post<any>('/api/v1/public/orders/checkout', payload, { skipAuth: true });
+    const backendData = pubRes?.data || pubRes;
+    return mapBackendOrderToFrontend(backendData);
   }
 };

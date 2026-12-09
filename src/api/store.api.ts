@@ -3,6 +3,7 @@ import { API_ENDPOINTS } from './endpoints';
 import { StoreTemplate, MerchantStore, StoreCustomization, CreateStoreDto, UpdateStoreDto } from '../types/store';
 import { Product } from '../types/product';
 import { INITIAL_TEMPLATES, INITIAL_CUSTOMIZATION } from './mockData';
+import { SESSION_CHANGED_EVENT } from '../utils/sessionCleanup';
 
 // Nettoyage proactif de tout vestige de boutiques mockées dans le navigateur
 try {
@@ -15,6 +16,13 @@ try {
 let templatesCache: StoreTemplate[] = [...INITIAL_TEMPLATES];
 let storesCache: MerchantStore[] = [];
 let customizationCache: StoreCustomization = { ...INITIAL_CUSTOMIZATION };
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(SESSION_CHANGED_EVENT, () => {
+    storesCache = [];
+    customizationCache = { ...INITIAL_CUSTOMIZATION };
+  });
+}
 
 function getInitials(name: string): string {
   if (!name) return 'BK';
@@ -48,6 +56,10 @@ export const storeApi = {
   },
 
   async getMyStores(): Promise<MerchantStore[]> {
+    if (!apiClient.getToken()) {
+      storesCache = [];
+      return [];
+    }
     try {
       const activeSavedId = localStorage.getItem('kolix_active_shop_id');
       const res = await apiClient.get<{ data: any[] }>(API_ENDPOINTS.STORE.MY_STORES);
@@ -59,6 +71,7 @@ export const storeApi = {
             id: String(s.id),
             name: s.name,
             domain: s.domain,
+            slug: s.slug,
             custom_domain: s.custom_domain,
             customDomain: s.custom_domain,
             templateId: s.template_id || 'aura_eclat',
@@ -81,7 +94,11 @@ export const storeApi = {
         } catch {}
         return mapped;
       }
-    } catch {
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        storesCache = [];
+        return [];
+      }
       // Échec réseau : tentative de lecture du cache réel local
     }
 
@@ -96,6 +113,80 @@ export const storeApi = {
     } catch {}
 
     return storesCache;
+  },
+
+  /**
+   * Chargement public d'une boutique vitrine (sans jeton marchand) par ID, slug ou domaine.
+   */
+  async getPublicStore(slugOrId: string): Promise<{
+    store: MerchantStore;
+    customization: StoreCustomization;
+    products: Product[];
+  } | null> {
+    const cleanRef = slugOrId.trim();
+    if (!cleanRef) return null;
+    try {
+      const res = await apiClient.get<{ data: any }>(`/api/v1/public/store/${encodeURIComponent(cleanRef)}`, undefined, { skipAuth: true });
+      const d = res?.data;
+      if (!d) return null;
+
+      const store: MerchantStore = {
+        id: String(d.id),
+        name: d.name,
+        slug: d.slug,
+        domain: d.domain,
+        templateId: d.customization?.template_id || 'aura_eclat',
+        templateName: 'Kolix Essentiel',
+        productsCount: Array.isArray(d.products) ? d.products.length : 0,
+        ordersCount7d: 0,
+        status: d.status || 'En ligne',
+        isActive: true,
+        initials: getInitials(d.name),
+        accentColor: d.accent_color || '#6C4CF1',
+        logoUrl: d.customization?.logo_url
+      };
+
+      const c = d.customization || {};
+      const customization: StoreCustomization = {
+        storeId: String(d.id),
+        logoUrl: c.logo_url,
+        bannerUrl: c.banner_url,
+        primaryColor: c.primary_color || d.accent_color || '#6C4CF1',
+        sections: Array.isArray(c.sections) ? c.sections : INITIAL_CUSTOMIZATION.sections,
+        shopName: c.shop_name || d.name,
+        slogan: c.slogan || d.settings?.slogan,
+        whatsappPhone: c.whatsapp_phone,
+        bannerEnabled: c.banner_enabled ?? true,
+        productsEnabled: c.products_enabled ?? true,
+        reassuranceEnabled: c.reassurance_enabled ?? true
+      };
+
+      const products: Product[] = Array.isArray(d.products)
+        ? d.products.map((p: any) => ({
+            id: String(p.id),
+            shop_id: String(p.shop_id || d.id),
+            slug: p.slug || '',
+            name: p.name || '',
+            status: p.status || 'Actif',
+            stockMain: p.stock_main || `${p.stock_quantity ?? 0} en stock`,
+            stockRest: p.stock_rest || '',
+            stockQuantity: Number(p.stock_quantity ?? 0),
+            price: Number(p.price || 0),
+            priceOld: p.price_old ? Number(p.price_old) : undefined,
+            sales30d: Number(p.sales_30d ?? 0),
+            category: p.category || 'Général',
+            type: p.product_type || 'Simple',
+            hasCountdown: Boolean(p.has_countdown),
+            images: Array.isArray(p.images) ? p.images : [],
+            description: p.description || '',
+            fiche_produit: p.fiche_produit || undefined
+          }))
+        : [];
+
+      return { store, customization, products };
+    } catch {
+      return null;
+    }
   },
 
   async createStore(data: CreateStoreDto): Promise<MerchantStore> {

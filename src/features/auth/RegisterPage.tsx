@@ -57,7 +57,7 @@ const dialMap: Record<string, string> = {
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
-  const { registerStep1, verifyOtp, user } = useAuth();
+  const { registerStep1, verifyOtp, user, isAuthenticated, logout } = useAuth();
   const { createStore } = useStore();
   const [step, setStep] = useState<RegStep>('form');
   const [error, setError] = useState('');
@@ -546,6 +546,21 @@ export const RegisterPage: React.FC = () => {
                       Démarrez avec votre essai gratuit de 7 jours, sans carte bancaire.
                     </p>
                   </div>
+
+                  {isAuthenticated && user?.email && (
+                    <div className="p-3 rounded-2xl bg-[#FFF5E6] border border-[#F2C97D] text-xs text-[#7A4B00] flex flex-col gap-2">
+                      <div>
+                        Une session active est déjà ouverte sur ce navigateur (<strong>{user.name}</strong> · {user.email}). La création d’un nouveau compte remplacera cette session.
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => logout()}
+                        className="self-start px-3 py-1.5 rounded-xl bg-white border border-[#F2C97D] text-[#7A4B00] font-extrabold hover:bg-[#FAF0DC] transition-colors cursor-pointer"
+                      >
+                        Se déconnecter d’abord
+                      </button>
+                    </div>
+                  )}
 
                   {error && (
                     <div className="text-xs font-bold text-red-600 bg-red-50 p-2.5 rounded-xl border border-red-200">

@@ -1,6 +1,7 @@
 import { apiClient } from './client';
 import { API_ENDPOINTS } from './endpoints';
 import { InventoryItem, StockAlert, StockKpis, StockStatus } from '../types/inventory';
+import { SESSION_CHANGED_EVENT } from '../utils/sessionCleanup';
 
 // Clear any stale mock data in localStorage
 try {
@@ -11,6 +12,7 @@ try {
 } catch {}
 
 let inventoryCache: InventoryItem[] = (() => {
+  if (!localStorage.getItem('kolix_token')) return [];
   const saved = localStorage.getItem('kolix_inventory');
   if (saved) {
     try { 
@@ -23,9 +25,16 @@ let inventoryCache: InventoryItem[] = (() => {
   return [];
 })();
 
+if (typeof window !== 'undefined') {
+  window.addEventListener(SESSION_CHANGED_EVENT, () => {
+    inventoryCache = [];
+  });
+}
+
 let globalSeuil = 5;
 
 function persist() {
+  if (!apiClient.getToken()) return;
   localStorage.setItem('kolix_inventory', JSON.stringify(inventoryCache));
 }
 
@@ -60,6 +69,10 @@ function mapBackendItemToFrontend(item: any): InventoryItem {
 
 export const inventoryApi = {
   async getAll(): Promise<InventoryItem[]> {
+    if (!apiClient.getToken()) {
+      inventoryCache = [];
+      return [];
+    }
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.INVENTORY.BASE);
       const items = res?.data || res;
@@ -70,12 +83,25 @@ export const inventoryApi = {
         return mapped;
       }
       return [...inventoryCache];
-    } catch {
+    } catch (err: any) {
+      if (err?.status === 401 || err?.status === 403) {
+        inventoryCache = [];
+        return [];
+      }
       return [...inventoryCache];
     }
   },
 
   async getKpis(): Promise<StockKpis> {
+    if (!apiClient.getToken()) {
+      return {
+        totalValue: 0,
+        underThresholdCount: 0,
+        pendingRestockCount: 0,
+        turnoverRate: '0j',
+        outOfStockCount: 0
+      };
+    }
     try {
       const res = await apiClient.get<any>(API_ENDPOINTS.INVENTORY.KPIS);
       const raw = res?.data || res;

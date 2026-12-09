@@ -3,6 +3,7 @@ import { MerchantUser } from '../types/common';
 import { INITIAL_USER } from '../api/mockData';
 import { authApi, AuthTokens, RegisterStep1Dto } from '../api/auth.api';
 import { apiClient } from '../api/client';
+import { clearAllAuthAndSessionCaches } from '../utils/sessionCleanup';
 import { toast } from 'sonner';
 
 interface AuthContextType {
@@ -86,6 +87,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
 
     initAuth();
+
+    // Synchronisation inter-onglets si un autre onglet se connecte, s'inscrit ou se déconnecte
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === 'kolix_token') {
+        const nextToken = e.newValue;
+        apiClient.setToken(nextToken);
+        setTokenState(nextToken);
+        if (!nextToken) {
+          setUser(INITIAL_USER);
+        } else {
+          initAuth();
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
   const login = async (identifier: string, password: string): Promise<AuthTokens> => {
@@ -101,16 +118,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         name: resolvedName,
         initials,
         email: tokens.email,
-        phone: (tokens as any).phone || (tokens as any).phone_number || user?.phone || '',
+        phone: (tokens as any).phone || (tokens as any).phone_number || '',
         role: (tokens.role as any) || 'Propriétaire',
         permissions: tokens.permissions || (tokens.role === 'Propriétaire' ? ['*'] : []),
         currentShop: {
-          id: tokens.shop_id || user?.currentShop?.id || 'shop-1',
-          name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : (user?.currentShop?.name || 'Ma Boutique'),
-          domain: tokens.shop_domain || user?.currentShop?.domain || 'maboutique.kolix.shop',
-          plan: user?.currentShop?.plan || 'Kolix Grow',
-          ordersCount: user?.currentShop?.ordersCount ?? 0,
-          maxOrders: user?.currentShop?.maxOrders || 1500
+          id: tokens.shop_id || '',
+          name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : 'Ma Boutique',
+          domain: tokens.shop_domain || 'maboutique.kolix.shop',
+          plan: 'Kolix Grow',
+          ordersCount: 0,
+          maxOrders: 1500
         }
       };
 
@@ -147,9 +164,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       role: (tokens.role as any) || 'Propriétaire',
       permissions: tokens.permissions || ['*'],
       currentShop: {
-        id: tokens.shop_id || user?.currentShop?.id || 'shop-1',
-        name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : (user?.currentShop?.name || 'Ma Boutique'),
-        domain: tokens.shop_domain || user?.currentShop?.domain || 'maboutique.kolix.shop',
+        id: tokens.shop_id || '',
+        name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : 'Ma Boutique',
+        domain: tokens.shop_domain || 'maboutique.kolix.shop',
         plan: 'Kolix Grow',
         ordersCount: 0,
         maxOrders: 1500
@@ -163,8 +180,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     authApi.logout();
+    clearAllAuthAndSessionCaches();
     setTokenState(null);
-    localStorage.removeItem('kolix_user_profile');
     setUser(INITIAL_USER);
     toast.info('Vous êtes déconnecté.');
   };

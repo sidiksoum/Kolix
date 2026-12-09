@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { InventoryItem, StockAlert, StockKpis } from '../types/inventory';
 import { inventoryApi } from '../api/inventory.api';
 import { useRealtime } from './RealtimeContext';
+import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
 interface StockContextType {
@@ -19,13 +20,21 @@ const StockContext = createContext<StockContextType | undefined>(undefined);
 
 export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { subscribe } = useRealtime();
+  const { token, user } = useAuth();
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [kpis, setKpis] = useState<StockKpis | null>(null);
   const [alerts, setAlerts] = useState<StockAlert[]>([]);
   const [threshold, setThreshold] = useState<number>(5);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const refreshStock = useCallback(async (showSpinner = true) => {
+    if (!token) {
+      setInventory([]);
+      setKpis(null);
+      setAlerts([]);
+      setIsLoading(false);
+      return;
+    }
     try {
       if (showSpinner) setIsLoading(true);
       const [items, stats, alertItems] = await Promise.all([
@@ -42,11 +51,18 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [token]);
 
   useEffect(() => {
+    if (!token) {
+      setInventory([]);
+      setKpis(null);
+      setAlerts([]);
+      setIsLoading(false);
+      return;
+    }
     refreshStock(true);
-  }, [refreshStock]);
+  }, [token, user?.id, refreshStock]);
 
   // Écoute des mises à jour temps réel
   useEffect(() => {

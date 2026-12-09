@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { StoreTemplate, MerchantStore, StoreCustomization, CreateStoreDto, UpdateStoreDto } from '../types/store';
 import { Product } from '../types/product';
 import { storeApi } from '../api/store.api';
+import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
 interface StoreContextType {
@@ -32,6 +33,7 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { token, user } = useAuth();
   const [templates, setTemplates] = useState<StoreTemplate[]>([]);
   const [stores, setStores] = useState<MerchantStore[]>([]);
   const [activeStore, setActiveStore] = useState<MerchantStore | null>(null);
@@ -50,9 +52,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [selectedNiche, setSelectedNiche] = useState<string>('all');
   const [selectedStyle, setSelectedStyle] = useState<string>('all');
   const [selectedPrice, setSelectedPrice] = useState<string>('all');
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const loadStoreProducts = async (storeId: string): Promise<Product[]> => {
+    if (!token) return [];
     try {
       const prods = await storeApi.getStoreProducts(storeId);
       setStoreProducts(prev => ({ ...prev, [storeId]: prods }));
@@ -62,7 +65,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const refreshStoreData = async () => {
+  const refreshStoreData = useCallback(async () => {
+    if (!token) {
+      setStores([]);
+      setActiveStore(null);
+      setStoreProducts({});
+      setIsLoading(false);
+      return;
+    }
     try {
       setIsLoading(true);
       const [tpls, strs] = await Promise.all([
@@ -90,11 +100,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [token]);
 
   useEffect(() => {
+    if (!token) {
+      setStores([]);
+      setActiveStore(null);
+      setStoreProducts({});
+      setIsLoading(false);
+      return;
+    }
     refreshStoreData();
-  }, []);
+  }, [token, user?.id, refreshStoreData]);
 
   const switchActiveStore = async (storeId: string) => {
     const target = stores.find(s => s.id === storeId);

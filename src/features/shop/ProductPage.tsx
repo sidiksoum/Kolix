@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useOrders } from '../../context/OrdersContext';
-import { useStore } from '../../context/StoreContext';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { useSearchParams, useParams, Link } from 'react-router-dom';
+import { ordersApi } from '../../api/orders.api';
 import { productsApi } from '../../api/products.api';
+import { storeApi } from '../../api/store.api';
 import { Product, FicheProduitReview } from '../../types/product';
+import { MerchantStore, StoreCustomization } from '../../types/store';
 import { toast } from 'sonner';
 
 interface Offer {
@@ -49,45 +50,62 @@ const BlenderGraphic: React.FC<{ bg: string; liquid?: string; extra?: React.Reac
 );
 
 export const ProductPage: React.FC = () => {
-  const { createOrder } = useOrders();
-  const { activeTemplate, activeStore } = useStore();
   const [searchParams] = useSearchParams();
+  const params = useParams<{ productId?: string; shopId?: string }>();
 
-  const productParam = searchParams.get('product') || searchParams.get('p') || searchParams.get('slug');
+  const productParam = searchParams.get('product') || searchParams.get('p') || searchParams.get('slug') || params.productId || '';
+  const shopParam = searchParams.get('shop') || searchParams.get('s') || searchParams.get('store') || params.shopId || '';
+
   const [productData, setProductData] = useState<Product | null>(null);
+  const [publicStoreInfo, setPublicStoreInfo] = useState<{ store: MerchantStore; customization: StoreCustomization } | null>(null);
   const [isProductLoading, setIsProductLoading] = useState<boolean>(Boolean(productParam));
+  const [productNotFound, setProductNotFound] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (productParam) {
-      setIsProductLoading(true);
-      productsApi.getByIdOrSlug(productParam).then((res) => {
-        if (res) setProductData(res);
-      }).finally(() => {
-        setIsProductLoading(false);
-      });
-    } else {
+  const loadProductAndStore = useCallback(async () => {
+    if (!productParam) {
+      setIsProductLoading(false);
+      setProductNotFound(false);
+      return;
+    }
+
+    setIsProductLoading(true);
+    setProductNotFound(false);
+    try {
+      const prod = await productsApi.getByIdOrSlug(productParam);
+      if (prod) {
+        setProductData(prod);
+        const targetShopRef = shopParam || prod.shop_id;
+        if (targetShopRef) {
+          const st = await storeApi.getPublicStore(targetShopRef);
+          if (st) {
+            setPublicStoreInfo({ store: st.store, customization: st.customization });
+          }
+        }
+      } else {
+        setProductData(null);
+        setProductNotFound(true);
+      }
+    } catch {
+      setProductData(null);
+      setProductNotFound(true);
+    } finally {
       setIsProductLoading(false);
     }
-  }, [productParam]);
+  }, [productParam, shopParam]);
 
-  const shopParam = searchParams.get('shop') || searchParams.get('s') || searchParams.get('store');
-  let activeShopId = (productData as any)?.shop_id || shopParam || undefined;
-  let activeShopSlug = shopParam || undefined;
+  useEffect(() => {
+    loadProductAndStore();
+  }, [loadProductAndStore]);
 
-  if (!activeShopId) {
-    try {
-      const savedUser = localStorage.getItem('kolix_user_profile');
-      if (savedUser) {
-        const u = JSON.parse(savedUser);
-        if (u?.currentShop?.id) activeShopId = u.currentShop.id;
-        if (u?.currentShop?.domain) activeShopSlug = u.currentShop.domain;
-      }
-    } catch {}
-  }
+  const activeShopId = (productData as any)?.shop_id || publicStoreInfo?.store?.id || shopParam || undefined;
+  const activeShopSlug = publicStoreInfo?.store?.slug || publicStoreInfo?.store?.domain || shopParam || undefined;
 
-  const currentShopName = (productData as any)?.shop_name || activeStore?.name || "Boutique Kolix";
-  const currentShopLogo = productData?.fiche_produit?.logoUrl || (productData as any)?.shop_logo || activeStore?.logoUrl || null;
-  const currentShopAccent = productData?.fiche_produit?.primaryColor || productData?.fiche_produit?.orderButtonColor || activeStore?.accentColor || "#6C4CF1";
+  const isDemoMode = !productParam && !productData;
+
+  const currentShopName = publicStoreInfo?.customization?.shopName || (productData as any)?.shop_name || publicStoreInfo?.store?.name || 'Boutique Kolix';
+  const currentShopLogo = productData?.fiche_produit?.logoUrl || (productData as any)?.shop_logo || publicStoreInfo?.customization?.logoUrl || publicStoreInfo?.store?.logoUrl || null;
+  const currentShopAccent = productData?.fiche_produit?.primaryColor || productData?.fiche_produit?.orderButtonColor || publicStoreInfo?.customization?.primaryColor || publicStoreInfo?.store?.accentColor || '#6C4CF1';
+  const currentShopWhatsapp = publicStoreInfo?.customization?.whatsappPhone || CONFIG.whatsapp;
   const activePromoBanner = productData?.fiche_produit?.bannerUrl;
 
   const activeGalleryEnabled = productData?.fiche_produit?.galleryEnabled ?? true;
@@ -101,7 +119,7 @@ export const ProductPage: React.FC = () => {
 
   const activeProductName = productData?.name || CONFIG.product.name;
   const activeHeadline = productData?.fiche_produit?.headline || productData?.name || "BlendGo, le mixeur qui tient dans votre sac";
-  const activeLead = productData?.fiche_produit?.leadSubtitle || productData?.description || "Jus, smoothies et laits frappés en 30 secondes, partout. Rechargeable par USB-C, 15 mixages par charge.";
+  const activeLead = productData?.fiche_produit?.leadSubtitle || productData?.description || (isDemoMode ? "Jus, smoothies et laits frappés en 30 secondes, partout. Rechargeable par USB-C, 15 mixages par charge." : "Article authentique disponible immédiatement avec paiement à la livraison.");
   const activeOffers: Offer[] = (productData?.fiche_produit?.offers && productData.fiche_produit.offers.length > 0)
     ? productData.fiche_produit.offers
     : (productData ? [
@@ -111,18 +129,18 @@ export const ProductPage: React.FC = () => {
       ] : CONFIG.offers);
 
   const activeOldPrice = productData?.priceOld || (productData ? Math.round(productData.price * 1.45) : CONFIG.oldPrice);
-  const activeStock = productData?.fiche_produit?.stockUrgency || productData?.stockQuantity || CONFIG.stock;
+  const activeStock = productData?.fiche_produit?.stockUrgency ?? productData?.stockQuantity ?? CONFIG.stock;
   const activeCountdown = productData?.fiche_produit?.countdownEnabled ?? (productData?.hasCountdown ?? true);
 
   const activeStoryTitle = productData?.fiche_produit?.storyTitle || (productData ? `Pourquoi choisir ${productData.name} ?` : "Votre jus frais, où que vous soyez");
-  const activeStoryText = productData?.fiche_produit?.storyText || productData?.description || (
-    "Au bureau, à la salle de sport ou en voyage, BlendGo vous permet de préparer une boisson fraîche sans prise électrique ni gros appareil. Ajoutez vos fruits, un peu d’eau ou de lait, appuyez deux fois : c’est prêt.\n\nSes 6 lames en acier inoxydable broient mangue, ananas, banane, gingembre et même la glace pilée. Le gobelet de 400 ml se ferme hermétiquement : vous buvez directement dedans, sans transvaser."
-  );
+  const activeStoryText = productData?.fiche_produit?.storyText || productData?.description || (isDemoMode
+    ? "Au bureau, à la salle de sport ou en voyage, BlendGo vous permet de préparer une boisson fraîche sans prise électrique ni gros appareil. Ajoutez vos fruits, un peu d’eau ou de lait, appuyez deux fois : c’est prêt.\n\nSes 6 lames en acier inoxydable broient mangue, ananas, banane, gingembre et même la glace pilée. Le gobelet de 400 ml se ferme hermétiquement : vous buvez directement dedans, sans transvaser."
+    : "Commandez cet article en toute sérénité : vous vérifiez le colis à la réception avant de régler en espèces ou par Mobile Money.");
 
   const isReviewsEnabled = productData?.fiche_produit?.reviewsEnabled ?? true;
   const activeReviews: FicheProduitReview[] = (productData?.fiche_produit?.reviews && productData.fiche_produit.reviews.length > 0)
     ? productData.fiche_produit.reviews
-    : [
+    : (isDemoMode ? [
         {
           rating: 5,
           comment: "« J’ai pris le pack de deux, un pour moi et un pour ma sœur. Je fais mon jus de gingembre au bureau chaque matin. »",
@@ -144,27 +162,50 @@ export const ProductPage: React.FC = () => {
           location: "Yopougon",
           verified: true
         }
-      ];
+      ] : [
+        {
+          rating: 5,
+          comment: "« Produit conforme à la description et livré rapidement. Le livreur m’a laissé vérifier avant de payer. »",
+          author: "Awa K.",
+          location: "Abidjan",
+          verified: true
+        },
+        {
+          rating: 5,
+          comment: "« Service très sérieux, commande confirmée par appel avant expédition. »",
+          author: "Yao F.",
+          location: "Bouaké",
+          verified: true
+        }
+      ]);
 
-  const activeBenefits = productData?.fiche_produit?.benefits || [
-    { icon: '🔋', title: '15 mixages par charge', description: 'Rechargez avec n’importe quel chargeur de téléphone USB-C, en 2 à 3 heures.' },
-    { icon: '🥭', title: 'Puissant malgré sa taille', description: 'Moteur 22 000 tours/min, 6 lames : fruits, légumes et glaçons passent sans effort.' },
-    { icon: '🛡️', title: 'Sécurité enfant', description: 'Le moteur ne démarre que si le gobelet est bien vissé.' },
-    { icon: '💧', title: 'Nettoyage en 10 secondes', description: 'Un peu d’eau savonneuse, deux pressions, rincez. C’est propre.' }
-  ];
+  const activeBenefits = (productData?.fiche_produit?.benefits && productData.fiche_produit.benefits.length > 0)
+    ? productData.fiche_produit.benefits
+    : (isDemoMode ? [
+        { icon: '🔋', title: '15 mixages par charge', description: 'Rechargez avec n’importe quel chargeur de téléphone USB-C, en 2 à 3 heures.' },
+        { icon: '🥭', title: 'Puissant malgré sa taille', description: 'Moteur 22 000 tours/min, 6 lames : fruits, légumes et glaçons passent sans effort.' },
+        { icon: '🛡️', title: 'Sécurité enfant', description: 'Le moteur ne démarre que si le gobelet est bien vissé.' },
+        { icon: '💧', title: 'Nettoyage en 10 secondes', description: 'Un peu d’eau savonneuse, deux pressions, rincez. C’est propre.' }
+      ] : [
+        { icon: '💵', title: 'Paiement à la livraison', description: 'Aucun prépaiement requis : vous vérifiez le colis avant de payer.' },
+        { icon: '🚚', title: 'Livraison rapide', description: 'Expédition sous 24–48 h à Abidjan et 48–72 h à l’intérieur du pays.' },
+        { icon: '🛡️', title: 'Qualité garantie', description: 'Article contrôlé avant expédition avec échange possible sous 7 jours.' }
+      ]);
 
-  const activeSpecs = productData?.fiche_produit?.specs || [
-    { label: 'Capacité', value: '400 ml' },
-    { label: 'Batterie', value: '2 000 mAh, recharge USB-C' },
-    { label: 'Autonomie', value: 'Environ 15 mixages' },
-    { label: 'Vitesse', value: '22 000 tours/min' },
-    { label: 'Lames', value: '6 lames en acier inoxydable' },
-    { label: 'Matériau', value: 'Tritan sans BPA' },
-    { label: 'Dimensions', value: '24 × 8 cm, 420 g' },
-    { label: 'Garantie', value: '6 mois' }
-  ];
+  const activeSpecs = (productData?.fiche_produit?.specs && productData.fiche_produit.specs.length > 0)
+    ? productData.fiche_produit.specs
+    : (isDemoMode ? [
+        { label: 'Capacité', value: '400 ml' },
+        { label: 'Batterie', value: '2 000 mAh, recharge USB-C' },
+        { label: 'Autonomie', value: 'Environ 15 mixages' },
+        { label: 'Vitesse', value: '22 000 tours/min' },
+        { label: 'Lames', value: '6 lames en acier inoxydable' },
+        { label: 'Matériau', value: 'Tritan sans BPA' },
+        { label: 'Dimensions', value: '24 × 8 cm, 420 g' },
+        { label: 'Garantie', value: '6 mois' }
+      ] : []);
 
-  const activeInTheBox = productData?.fiche_produit?.inTheBox || 'Dans la boîte : 1 mixeur BlendGo, 1 câble USB-C, 1 couvercle de transport, 1 notice en français.';
+  const activeInTheBox = productData?.fiche_produit?.inTheBox || (isDemoMode ? 'Dans la boîte : 1 mixeur BlendGo, 1 câble USB-C, 1 couvercle de transport, 1 notice en français.' : '');
 
   const activeFaqs = productData?.fiche_produit?.faqs || [
     {
@@ -237,7 +278,17 @@ export const ProductPage: React.FC = () => {
           />
         )
       }))
-    : [
+    : (!isDemoMode ? [
+        {
+          id: 0,
+          render: (
+            <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#FAF8FF] to-[#EEE9FF]">
+              <span className="text-6xl mb-3">📦</span>
+              <span className="font-extrabold text-sm text-[#241D5E] max-w-[240px]">{activeProductName}</span>
+            </div>
+          )
+        }
+      ] : [
         {
           id: 0,
           render: <BlenderGraphic bg="#EDE5FD" liquid="#F28C38" />
@@ -281,7 +332,7 @@ export const ProductPage: React.FC = () => {
           id: 3,
           render: <BlenderGraphic bg="#F1ECFC" />
         }
-      ];
+      ]);
 
   // Daily Countdown Timer to midnight
   useEffect(() => {
@@ -360,26 +411,25 @@ export const ProductPage: React.FC = () => {
     }
 
     setIsSubmitting(true);
-    const orderRef = 'CMD-' + Date.now().toString(36).toUpperCase().slice(-6);
 
     try {
-      if (createOrder) {
-        await createOrder({
-          client: name.trim(),
-          phone: phone.trim(),
-          city: city.trim(),
-          place: address.trim(),
-          product: `${activeProductName} (${selectedOffer.label})`,
-          amount: selectedOffer.price,
-          note: note.trim(),
-          shop_id: activeShopId,
-          shop_slug: activeShopSlug,
-          product_id: productData?.id
-        });
-      }
+      const created = await ordersApi.createPublicOrder({
+        client: name.trim(),
+        phone: phone.trim(),
+        city: city.trim(),
+        place: address.trim(),
+        product: `${activeProductName} (${selectedOffer.label})`,
+        offer: selectedOffer.label,
+        quantity: selectedOffer.qty,
+        amount: selectedOffer.price,
+        note: note.trim(),
+        shop_id: activeShopId,
+        shop_slug: activeShopSlug,
+        product_id: productData?.id
+      });
 
       setConfirmedOrder({
-        ref: orderRef,
+        ref: created.id,
         name: name.trim(),
         phone: phone.trim(),
         total: selectedOffer.price,
@@ -397,8 +447,8 @@ export const ProductPage: React.FC = () => {
       setAddress('');
       setNote('');
       setTouched({});
-    } catch {
-      toast.error('Une erreur est survenue lors de l’envoi. Veuillez réessayer.');
+    } catch (err: any) {
+      toast.error(err?.message || 'Une erreur est survenue lors de l’envoi. Veuillez réessayer.');
     } finally {
       setIsSubmitting(false);
     }
@@ -414,6 +464,37 @@ export const ProductPage: React.FC = () => {
         <div className="w-12 h-12 border-4 border-[#6B3FD4] border-t-transparent rounded-full animate-spin mb-4" />
         <h2 className="bricolage text-2xl font-black text-[#1D1430]">Chargement de votre produit…</h2>
         <p className="text-xs text-[#6A6080] mt-1 font-semibold">Récupération des informations et des offres exclusives en direct</p>
+      </div>
+    );
+  }
+
+  if (productNotFound) {
+    return (
+      <div className="min-h-screen bg-[#FBFAFE] flex flex-col items-center justify-center p-6 text-center gap-4">
+        <div className="w-16 h-16 rounded-3xl bg-[#F1ECFC] text-[#6B3FD4] flex items-center justify-center text-3xl">
+          📦
+        </div>
+        <h2 className="bricolage text-2xl font-black text-[#1D1430]">Produit introuvable ou indisponible</h2>
+        <p className="text-sm text-[#6A6080] max-w-md">
+          Impossible de charger les données réelles de ce produit. Vérifiez le lien partagé ou réessayez.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={loadProductAndStore}
+            className="px-5 py-3 rounded-2xl bg-[#6B3FD4] hover:bg-[#5530B3] text-white text-sm font-extrabold cursor-pointer shadow-md"
+          >
+            Réessayer
+          </button>
+          {shopParam && (
+            <Link
+              to={`/boutique-en-ligne?shop=${encodeURIComponent(shopParam)}`}
+              className="px-5 py-3 rounded-2xl bg-white border border-[#E3DAF7] text-[#1D1430] text-sm font-extrabold no-underline hover:bg-[#F1ECFC]"
+            >
+              Retour à la boutique
+            </Link>
+          )}
+        </div>
       </div>
     );
   }
@@ -499,9 +580,9 @@ export const ProductPage: React.FC = () => {
           <span>{currentShopName}</span>
         </a>
         <a
-          href={CONFIG.whatsapp ? `https://wa.me/${CONFIG.whatsapp}` : "#orderForm"}
+          href={currentShopWhatsapp ? `https://wa.me/${currentShopWhatsapp.replace(/\D/g, '')}` : "#orderForm"}
           onClick={(e) => {
-            if (!CONFIG.whatsapp) {
+            if (!currentShopWhatsapp) {
               e.preventDefault();
               scrollToForm();
             }
@@ -911,24 +992,28 @@ export const ProductPage: React.FC = () => {
             </div>
 
             {/* Technical Specs Card */}
-            <aside className="bg-white border border-[#E3DAF7] rounded-[22px] p-6 shadow-sm overflow-x-auto">
-              <h3 className="bricolage text-xl font-extrabold text-[#1D1430] mb-4">
-                Caractéristiques
-              </h3>
-              <table className="w-full border-collapse text-sm">
-                <tbody>
-                  {activeSpecs.map((s, i) => (
-                    <tr key={i} className="border-b border-[#E3DAF7]">
-                      <td className="py-2.5 text-[#6A6080] w-[45%] pr-4">{s.label}</td>
-                      <td className="py-2.5 font-semibold text-[#1D1430]">{s.value}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="mt-5 text-xs text-[#6A6080] leading-relaxed border-t border-[#F1ECFC] pt-3">
-                {activeInTheBox}
-              </p>
-            </aside>
+            {activeSpecs.length > 0 && (
+              <aside className="bg-white border border-[#E3DAF7] rounded-[22px] p-6 shadow-sm overflow-x-auto">
+                <h3 className="bricolage text-xl font-extrabold text-[#1D1430] mb-4">
+                  Caractéristiques
+                </h3>
+                <table className="w-full border-collapse text-sm">
+                  <tbody>
+                    {activeSpecs.map((s, i) => (
+                      <tr key={i} className="border-b border-[#E3DAF7]">
+                        <td className="py-2.5 text-[#6A6080] w-[45%] pr-4">{s.label}</td>
+                        <td className="py-2.5 font-semibold text-[#1D1430]">{s.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {activeInTheBox && (
+                  <p className="mt-5 text-xs text-[#6A6080] leading-relaxed border-t border-[#F1ECFC] pt-3">
+                    {activeInTheBox}
+                  </p>
+                )}
+              </aside>
+            )}
           </div>
         </section>
       )}

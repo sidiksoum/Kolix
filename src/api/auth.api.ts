@@ -1,5 +1,6 @@
 import { apiClient } from './client';
 import { API_ENDPOINTS } from './endpoints';
+import { clearAllAuthAndSessionCaches, clearMerchantDataCaches } from '../utils/sessionCleanup';
 
 export interface LoginDto {
   identifier: string;
@@ -57,6 +58,7 @@ export const authApi = {
   async login(dto: LoginDto): Promise<AuthTokens> {
     const res = await apiClient.post<StandardApiResponse<AuthTokens>>(API_ENDPOINTS.AUTH.LOGIN, dto);
     if (res.data?.access_token) {
+      clearMerchantDataCaches();
       apiClient.setToken(res.data.access_token);
       localStorage.setItem('kolix_user', JSON.stringify(res.data));
     }
@@ -66,7 +68,8 @@ export const authApi = {
   async registerStep1(dto: RegisterStep1Dto): Promise<RegisterStep1Response> {
     const res = await apiClient.post<StandardApiResponse<RegisterStep1Response>>(
       '/api/v1/auth/register/step1',
-      dto
+      dto,
+      { skipAuth: true }
     );
     return res.data;
   },
@@ -74,9 +77,11 @@ export const authApi = {
   async verifyOtp(dto: VerifyOtpDto): Promise<AuthTokens> {
     const res = await apiClient.post<StandardApiResponse<AuthTokens>>(
       '/api/v1/auth/register/verify-otp',
-      dto
+      dto,
+      { skipAuth: true }
     );
     if (res.data?.access_token) {
+      clearMerchantDataCaches();
       apiClient.setToken(res.data.access_token);
       localStorage.setItem('kolix_user', JSON.stringify(res.data));
     }
@@ -114,7 +119,7 @@ export const authApi = {
 
   logout() {
     apiClient.setToken(null);
-    localStorage.removeItem('kolix_user');
+    clearAllAuthAndSessionCaches();
   }
 };
 

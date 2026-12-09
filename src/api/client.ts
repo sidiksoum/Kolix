@@ -3,6 +3,7 @@ const BASE_URL = rawBase.replace(/\/+$/, '');
 
 interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
+  skipAuth?: boolean;
 }
 
 export class ApiError extends Error {
@@ -52,7 +53,7 @@ class ApiClient {
   }
 
   async request<T>(endpoint: string, options: RequestOptions = {}): Promise<T> {
-    const { params, headers, ...customConfig } = options;
+    const { params, headers, skipAuth, ...customConfig } = options;
 
     const requestHeaders: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -60,12 +61,13 @@ class ApiClient {
       ...(headers as Record<string, string>),
     };
 
-    if (this.token) {
-      requestHeaders['Authorization'] = `Bearer ${this.token}`;
+    const activeToken = this.token || localStorage.getItem('kolix_token');
+    if (!skipAuth && activeToken) {
+      requestHeaders['Authorization'] = `Bearer ${activeToken}`;
     }
 
     const config: RequestInit = {
-      signal: customConfig.signal || (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(8000) : undefined),
+      signal: customConfig.signal || (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(30000) : undefined),
       ...customConfig,
       headers: requestHeaders,
     };
@@ -103,12 +105,12 @@ class ApiClient {
     }
   }
 
-  get<T>(endpoint: string, params?: Record<string, string | number | boolean | undefined>) {
-    return this.request<T>(endpoint, { method: 'GET', params });
+  get<T>(endpoint: string, params?: Record<string, string | number | boolean | undefined>, options?: RequestOptions) {
+    return this.request<T>(endpoint, { ...options, method: 'GET', params });
   }
 
-  post<T>(endpoint: string, body?: any) {
-    return this.request<T>(endpoint, { method: 'POST', body: JSON.stringify(body) });
+  post<T>(endpoint: string, body?: any, options?: RequestOptions) {
+    return this.request<T>(endpoint, { ...options, method: 'POST', body: JSON.stringify(body) });
   }
 
   put<T>(endpoint: string, body?: any) {

@@ -1,20 +1,40 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, AlertTriangle, Bell, Menu, ChevronDown, Check } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useStock } from '../../context/StockContext';
+import { useOrders } from '../../context/OrdersContext';
 
 export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = ({ onOpenMobileMenu }) => {
   const { user } = useAuth();
   const { alerts } = useStock();
+  const { orders } = useOrders();
   const [showNotifs, setShowNotifs] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
-  const notifications = [
-    { id: 1, title: 'Nouvelle commande reçue !', desc: 'Aya Kouassi (18 500 FCFA)', time: 'Il y a 10 min' },
-    { id: 2, title: 'Paiement Wave validé', desc: 'Commande KX-1047 créditée au portefeuille', time: 'Il y a 45 min' },
-    { id: 3, title: 'Stock critique', desc: 'Lisseur céramique Pro : reste 3 unités', time: 'Il y a 2h' },
-  ];
+  const notifications = useMemo(() => {
+    const items: Array<{ id: string; title: string; desc: string; time: string }> = [];
+    orders
+      .filter((o) => o.status === 'En cours')
+      .slice(0, 3)
+      .forEach((o) => {
+        items.push({
+          id: `ord-${o.id}`,
+          title: `Commande ${o.id} en cours`,
+          desc: `${o.client} (${Number(o.amount || 0).toLocaleString('fr-FR')} FCFA)`,
+          time: o.date || 'Récente'
+        });
+      });
+    (alerts || []).slice(0, 2).forEach((a) => {
+      items.push({
+        id: `stk-${a.id}`,
+        title: a.qr === 0 ? 'Rupture de stock' : 'Stock faible',
+        desc: `${a.name} : reste ${a.qr} unité(s)`,
+        time: 'Alerte stock'
+      });
+    });
+    return items;
+  }, [orders, alerts]);
 
   return (
     <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 py-4 px-6 sm:px-9 bg-[#F4F1FE]/85 backdrop-blur-md border-b border-[#E2DCF8]/50 transition-all">
@@ -70,16 +90,22 @@ export const Header: React.FC<{ onOpenMobileMenu?: () => void }> = ({ onOpenMobi
             <div className="absolute right-0 mt-3 w-80 bg-white rounded-2xl shadow-kolix-lg border border-[#E2DCF8] p-3 z-50 animate-in fade-in zoom-in-95">
               <div className="flex justify-between items-center px-3 py-2 border-b border-[#F0EDFB]">
                 <span className="font-extrabold text-sm text-[#241D5E]">Notifications</span>
-                <span className="text-xs text-[#6C4CF1] font-bold cursor-pointer hover:underline">Tout marquer comme lu</span>
+                <span className="text-xs text-[#6C4CF1] font-bold">{notifications.length} alerte(s)</span>
               </div>
               <div className="flex flex-col gap-1 mt-2">
-                {notifications.map((n) => (
-                  <div key={n.id} className="p-2.5 rounded-xl hover:bg-[#F4F1FE] transition-colors cursor-pointer flex flex-col gap-1">
-                    <div className="font-bold text-xs text-[#16131F]">{n.title}</div>
-                    <div className="text-[11px] text-[#5E5A70]">{n.desc}</div>
-                    <div className="text-[10px] text-[#8B869C]">{n.time}</div>
+                {notifications.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-[#5E5A70]">
+                    Aucune nouvelle notification pour le moment.
                   </div>
-                ))}
+                ) : (
+                  notifications.map((n) => (
+                    <div key={n.id} className="p-2.5 rounded-xl hover:bg-[#F4F1FE] transition-colors cursor-pointer flex flex-col gap-1">
+                      <div className="font-bold text-xs text-[#16131F]">{n.title}</div>
+                      <div className="text-[11px] text-[#5E5A70]">{n.desc}</div>
+                      <div className="text-[10px] text-[#8B869C]">{n.time}</div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
