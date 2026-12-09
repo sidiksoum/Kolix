@@ -60,6 +60,8 @@ export const ProductPage: React.FC = () => {
   const [publicStoreInfo, setPublicStoreInfo] = useState<{ store: MerchantStore; customization: StoreCustomization } | null>(null);
   const [isProductLoading, setIsProductLoading] = useState<boolean>(Boolean(productParam));
   const [productNotFound, setProductNotFound] = useState<boolean>(false);
+  const trackedProductRef = useRef<string | null>(null);
+  const trackedFormOpenRef = useRef<string | null>(null);
 
   const loadProductAndStore = useCallback(async () => {
     if (!productParam) {
@@ -80,6 +82,34 @@ export const ProductPage: React.FC = () => {
           if (st) {
             setPublicStoreInfo({ store: st.store, customization: st.customization });
           }
+        }
+
+        // Suivi analytique réel : vue fiche produit (+ visite boutique si arrivée directe)
+        if (trackedProductRef.current !== prod.id) {
+          trackedProductRef.current = prod.id;
+          trackedFormOpenRef.current = null;
+          const resolvedShopId = prod.shop_id || targetShopRef;
+          if (resolvedShopId) {
+            let alreadyVisited = false;
+            try {
+              alreadyVisited = sessionStorage.getItem(`kolix_visited_shop_${resolvedShopId}`) === '1';
+              if (!alreadyVisited) {
+                sessionStorage.setItem(`kolix_visited_shop_${resolvedShopId}`, '1');
+              }
+            } catch {}
+            if (!alreadyVisited) {
+              storeApi.trackPublicEvent({
+                shop_id: resolvedShopId,
+                product_id: prod.id,
+                event: 'store_visit'
+              });
+            }
+          }
+          storeApi.trackPublicEvent({
+            shop_id: resolvedShopId,
+            product_id: prod.id,
+            event: 'product_view'
+          });
         }
       } else {
         setProductData(null);
@@ -454,7 +484,19 @@ export const ProductPage: React.FC = () => {
     }
   };
 
+  const trackFormOpen = useCallback(() => {
+    if (!productData?.id) return;
+    if (trackedFormOpenRef.current === productData.id) return;
+    trackedFormOpenRef.current = productData.id;
+    storeApi.trackPublicEvent({
+      shop_id: activeShopId,
+      product_id: productData.id,
+      event: 'form_open'
+    });
+  }, [productData?.id, activeShopId]);
+
   const scrollToForm = () => {
+    trackFormOpen();
     orderFormRef.current?.scrollIntoView({ behavior: 'smooth' });
   };
 
@@ -727,6 +769,7 @@ export const ProductPage: React.FC = () => {
             id="orderForm"
             ref={orderFormRef}
             onSubmit={handleSubmit}
+            onFocus={trackFormOpen}
             noValidate
             className="bg-white border-2 border-[#6B3FD4] rounded-[22px] p-5 sm:p-7 shadow-lg"
           >

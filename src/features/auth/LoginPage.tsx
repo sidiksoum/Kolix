@@ -22,16 +22,71 @@ const flagMap: Record<string, string> = {
   '+237': 'linear-gradient(90deg, #007A5E 33.3%, #CE1126 33.3% 66.6%, #FCD116 66.6%)',
 };
 
+const REMEMBER_STORAGE_KEY = 'kolix_remembered_credentials';
+
+interface RememberedCredentials {
+  mode: LoginMode;
+  dial: string;
+  identifier: string;
+  password: string;
+}
+
+function loadRememberedCredentials(): RememberedCredentials | null {
+  try {
+    const raw = localStorage.getItem(REMEMBER_STORAGE_KEY);
+    if (raw) {
+      const json = decodeURIComponent(escape(atob(raw)));
+      const parsed = JSON.parse(json);
+      if (parsed && typeof parsed.identifier === 'string') {
+        return {
+          mode: parsed.mode === 'phone' ? 'phone' : 'email',
+          dial: parsed.dial || '+225',
+          identifier: parsed.identifier,
+          password: parsed.password || ''
+        };
+      }
+    }
+    const legacyId = localStorage.getItem('kolix_remembered_identifier');
+    if (legacyId) {
+      return {
+        mode: legacyId.includes('@') ? 'email' : 'phone',
+        dial: '+225',
+        identifier: legacyId,
+        password: ''
+      };
+    }
+  } catch {}
+  return null;
+}
+
+function saveRememberedCredentials(creds: RememberedCredentials) {
+  try {
+    const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(creds))));
+    localStorage.setItem(REMEMBER_STORAGE_KEY, encoded);
+    localStorage.setItem('kolix_remembered_identifier', creds.identifier);
+    localStorage.setItem('kolix_remember_me', 'true');
+  } catch {}
+}
+
+function clearRememberedCredentials() {
+  try {
+    localStorage.removeItem(REMEMBER_STORAGE_KEY);
+    localStorage.removeItem('kolix_remembered_identifier');
+    localStorage.removeItem('kolix_remember_me');
+  } catch {}
+}
+
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login, user } = useAuth();
+  const savedCreds = loadRememberedCredentials();
   const [view, setView] = useState<LoginView>('login');
-  const [mode, setMode] = useState<LoginMode>('email');
-  const [dial, setDial] = useState('+225');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
+  const [mode, setMode] = useState<LoginMode>(savedCreds?.mode || 'email');
+  const [dial, setDial] = useState(savedCreds?.dial || '+225');
+  const [identifier, setIdentifier] = useState(savedCreds?.identifier || '');
+  const [password, setPassword] = useState(savedCreds?.password || '');
   const [showPassword, setShowPassword] = useState(false);
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState<boolean>(Boolean(savedCreds));
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [activeShopInfo, setActiveShopInfo] = useState<{ name: string; domain: string } | null>(null);
@@ -67,9 +122,14 @@ export const LoginPage: React.FC = () => {
       const fullId = mode === 'phone' && !identifier.startsWith('+') ? `${dial}${identifier.replace(/^0+/, '')}` : identifier.trim();
       const tokens = await login(fullId, password);
       if (remember) {
-        localStorage.setItem('kolix_remembered_identifier', identifier.trim());
+        saveRememberedCredentials({
+          mode,
+          dial,
+          identifier: identifier.trim(),
+          password
+        });
       } else {
-        localStorage.removeItem('kolix_remembered_identifier');
+        clearRememberedCredentials();
       }
       setActiveShopInfo({
         name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : 'Ma Boutique',
@@ -82,9 +142,14 @@ export const LoginPage: React.FC = () => {
       try {
         const tokens = await login(identifier.trim(), password);
         if (remember) {
-          localStorage.setItem('kolix_remembered_identifier', identifier.trim());
+          saveRememberedCredentials({
+            mode,
+            dial,
+            identifier: identifier.trim(),
+            password
+          });
         } else {
-          localStorage.removeItem('kolix_remembered_identifier');
+          clearRememberedCredentials();
         }
         setActiveShopInfo({
           name: tokens.shop_domain ? tokens.shop_domain.split('.')[0] : 'Ma Boutique',
@@ -259,7 +324,7 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
 
-              <form onSubmit={handleLogin} autoComplete="off" className="flex flex-col gap-4">
+              <form onSubmit={handleLogin} autoComplete="on" className="flex flex-col gap-4">
                 {/* Identifier Input */}
                 {mode === 'phone' ? (
                   <div className="flex items-center gap-2 border border-[#E2DCF8] rounded-2xl px-3 min-h-[52px] bg-white focus-within:ring-2 focus-within:ring-[#6C4CF1]/30 transition-all">
@@ -280,10 +345,11 @@ export const LoginPage: React.FC = () => {
                     <span className="w-px h-6 bg-[#E2DCF8]" />
                     <input
                       type="tel"
+                      name="username"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="Ex: 07 00 00 00 00"
-                      autoComplete="off"
+                      autoComplete="tel"
                       className="flex-1 min-w-0 font-bold text-sm border-0 bg-transparent text-[#16131F] focus:outline-none px-2"
                     />
                   </div>
@@ -292,10 +358,11 @@ export const LoginPage: React.FC = () => {
                     <Mail className="w-4 h-4 text-[#5E5A70] flex-shrink-0" />
                     <input
                       type="email"
+                      name="email"
                       value={identifier}
                       onChange={(e) => setIdentifier(e.target.value)}
                       placeholder="Ex: souleymane@kolix.ci"
-                      autoComplete="off"
+                      autoComplete="email"
                       className="flex-1 min-w-0 font-bold text-sm border-0 bg-transparent text-[#16131F] focus:outline-none"
                     />
                   </div>
@@ -306,10 +373,11 @@ export const LoginPage: React.FC = () => {
                   <Lock className="w-4 h-4 text-[#5E5A70] flex-shrink-0" />
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    name="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    autoComplete="new-password"
+                    autoComplete="current-password"
                     className="flex-1 min-w-0 font-bold text-sm border-0 bg-transparent text-[#16131F] focus:outline-none"
                   />
                   <button

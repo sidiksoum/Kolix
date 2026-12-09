@@ -189,6 +189,18 @@ export const storeApi = {
     }
   },
 
+  async trackPublicEvent(payload: {
+    shop_id?: string;
+    product_id?: string;
+    event: 'store_visit' | 'product_view' | 'form_open';
+  }): Promise<void> {
+    try {
+      await apiClient.post('/api/v1/public/track', payload, { skipAuth: true });
+    } catch {
+      // Le suivi ne doit jamais bloquer la navigation du visiteur
+    }
+  },
+
   async createStore(data: CreateStoreDto): Promise<MerchantStore> {
     const res = await apiClient.post<{ data: any }>(API_ENDPOINTS.STORE.CREATE, data);
     const s = res.data;

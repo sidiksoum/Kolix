@@ -105,9 +105,17 @@ export const AccueilPage: React.FC = () => {
 
   // Peak calculation for bar chart
   const chartData = data?.chartData || [];
-  const maxCa = chartData.length > 0 ? Math.max(...chartData.map(d => d.ca || 0)) : 100000;
-  const chartHeightMax = Math.ceil((maxCa * 1.15) / 100000) * 100000 || 100000;
-  const peakIdx = chartData.findIndex(d => d.ca === maxCa);
+  const maxCa = chartData.length > 0 ? Math.max(...chartData.map(d => d.ca || 0)) : 0;
+  const chartHeightMax = maxCa > 0 ? Math.ceil((maxCa * 1.15) / 10000) * 10000 : 100000;
+  const peakIdx = maxCa > 0 ? chartData.findIndex(d => d.ca === maxCa) : -1;
+
+  const formatYAxisTick = (val: number) => {
+    if (val <= 0) return '0';
+    if (chartHeightMax >= 1000000) {
+      return `${(val / 1000000).toFixed(1).replace('.', ',')} M`;
+    }
+    return `${Math.round(val / 1000)} k`;
+  };
 
   // SVG Line path for sales
   const maxV = (chartData.length > 0 ? Math.max(...chartData.map(d => d.ventes || 0)) : 10) * 1.15;
@@ -234,9 +242,9 @@ export const AccueilPage: React.FC = () => {
           <div className="grid grid-cols-[48px_1fr] gap-3 pt-2">
             {/* Y Ticks */}
             <div className="flex flex-col justify-between h-[260px] text-xs text-[#5E5A70] font-semibold text-right pr-2">
-              <span>{(chartHeightMax / 1000000).toFixed(1)} M</span>
-              <span>{((chartHeightMax * 2) / 3 / 1000000).toFixed(1)} M</span>
-              <span>{((chartHeightMax / 3) / 1000000).toFixed(1)} M</span>
+              <span>{formatYAxisTick(chartHeightMax)}</span>
+              <span>{formatYAxisTick((chartHeightMax * 2) / 3)}</span>
+              <span>{formatYAxisTick(chartHeightMax / 3)}</span>
               <span>0</span>
             </div>
 
@@ -281,21 +289,23 @@ export const AccueilPage: React.FC = () => {
                 })}
 
                 {/* SVG Overlay Line for Sales */}
-                <svg
-                  viewBox="0 0 100 100"
-                  preserveAspectRatio="none"
-                  className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
-                >
-                  <path
-                    d={salesPath}
-                    fill="none"
-                    stroke="#A99BFA"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                </svg>
+                {chartData.length > 0 && (
+                  <svg
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    className="absolute inset-0 w-full h-full pointer-events-none overflow-visible"
+                  >
+                    <path
+                      d={salesPath}
+                      fill="none"
+                      stroke="#A99BFA"
+                      strokeWidth="3.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  </svg>
+                )}
               </div>
 
               {/* X Axis Labels */}

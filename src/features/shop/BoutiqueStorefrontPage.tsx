@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useSearchParams, useParams, Link } from 'react-router-dom';
 import { useStore } from '../../context/StoreContext';
 import { storeApi } from '../../api/store.api';
@@ -32,6 +32,7 @@ export const BoutiqueStorefrontPage: React.FC = () => {
   const [notFound, setNotFound] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('Tous');
+  const trackedStoreRef = useRef<string | null>(null);
 
   const resolvedShopRef = urlShopParam || activeStore?.id || stores[0]?.id || '';
 
@@ -50,6 +51,18 @@ export const BoutiqueStorefrontPage: React.FC = () => {
         setCurrentStore(publicData.store);
         setStoreCustom(publicData.customization);
         setProducts(publicData.products);
+
+        // Enregistrement réel de la visite sur la boutique publique
+        if (trackedStoreRef.current !== publicData.store.id) {
+          trackedStoreRef.current = publicData.store.id;
+          try {
+            sessionStorage.setItem(`kolix_visited_shop_${publicData.store.id}`, '1');
+          } catch {}
+          storeApi.trackPublicEvent({
+            shop_id: publicData.store.id,
+            event: 'store_visit'
+          });
+        }
       } else {
         setCurrentStore(null);
         setStoreCustom(null);
