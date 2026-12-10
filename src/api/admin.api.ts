@@ -1,5 +1,5 @@
 import { apiClient } from './client';
-import type { MerchantAdminItem, PlanType } from '../features/admin/types';
+import type { ActivityLogItem, MerchantAdminItem, PlanType } from '../features/admin/types';
 
 export type OverviewPeriod = 'jour' | 'semaine' | 'mois' | 'ensemble';
 
@@ -62,6 +62,47 @@ export interface AdminPartnersResponse {
   items: PartnerAccessMerchantItem[];
   total: number;
   granted_count: number;
+}
+
+export interface AdminPlatformUserItem {
+  id: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  country: string;
+  role: string;
+  is_active: boolean;
+  is_verified: boolean;
+  shops_count: number;
+  shop_name: string;
+  since: string;
+}
+
+export interface AdminUsersResponse {
+  items: AdminPlatformUserItem[];
+  summary: {
+    total: number;
+    superadmins_count: number;
+    owners_count: number;
+    active_count: number;
+    suspended_count: number;
+  };
+}
+
+export interface CreateAdminUserPayload {
+  full_name: string;
+  email: string;
+  phone_dial: string;
+  phone_number: string;
+  password: string;
+  country: string;
+  role: string;
+  shop_name?: string;
+}
+
+export interface AdminActivityLogsResponse {
+  items: ActivityLogItem[];
+  total: number;
 }
 
 export interface AdminLoginResponse {
@@ -187,5 +228,68 @@ export const adminApi = {
         headers: getAdminAuthHeaders(),
       }
     );
+  },
+
+  getUsers: async (): Promise<AdminUsersResponse> => {
+    return apiClient.get<AdminUsersResponse>('/api/v1/admin/users', undefined, {
+      skipAuth: true,
+      headers: getAdminAuthHeaders(),
+    });
+  },
+
+  createUser: async (
+    payload: CreateAdminUserPayload
+  ): Promise<{ status: string; user: AdminPlatformUserItem }> => {
+    return apiClient.post<{ status: string; user: AdminPlatformUserItem }>(
+      '/api/v1/admin/users',
+      payload,
+      {
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  updateUserRole: async (userId: string, role: string): Promise<{ status: string; role: string }> => {
+    return apiClient.request<{ status: string; role: string }>(
+      `/api/v1/admin/users/${userId}/role`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  toggleUserStatus: async (
+    userId: string
+  ): Promise<{ status: string; is_active: boolean }> => {
+    return apiClient.request<{ status: string; is_active: boolean }>(
+      `/api/v1/admin/users/${userId}/status`,
+      {
+        method: 'PATCH',
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  deleteUser: async (userId: string): Promise<{ status: string; deleted: boolean }> => {
+    return apiClient.request<{ status: string; deleted: boolean }>(
+      `/api/v1/admin/users/${userId}`,
+      {
+        method: 'DELETE',
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  getLogs: async (): Promise<AdminActivityLogsResponse> => {
+    return apiClient.get<AdminActivityLogsResponse>('/api/v1/admin/logs', undefined, {
+      skipAuth: true,
+      headers: getAdminAuthHeaders(),
+    });
   },
 };

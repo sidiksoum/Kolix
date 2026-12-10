@@ -7,11 +7,14 @@ import { AdminHeader } from './components/AdminHeader';
 import { OverviewSection } from './components/OverviewSection';
 import { MerchantsSection } from './components/MerchantsSection';
 import { PartnersSection } from './components/PartnersSection';
+import { UsersSection } from './components/UsersSection';
 import { WithdrawalsSection } from './components/WithdrawalsSection';
 import { ActivityLogSection } from './components/ActivityLogSection';
 import {
   adminApi,
   type AdminOverviewResponse,
+  type AdminPlatformUserItem,
+  type CreateAdminUserPayload,
   type OverviewPeriod,
   type PartnerAccessMerchantItem,
 } from '../../api/admin.api';
@@ -19,7 +22,6 @@ import {
   AdminSection,
   PlanType,
   INITIAL_WITHDRAWALS,
-  INITIAL_LOG,
   MerchantAdminItem,
   WithdrawalAdminItem,
   ActivityLogItem,
@@ -44,7 +46,10 @@ export const KolixAdminPage: React.FC = () => {
   const [withdrawals, setWithdrawals] = useState<WithdrawalAdminItem[]>(INITIAL_WITHDRAWALS);
   const [partnerMerchants, setPartnerMerchants] = useState<PartnerAccessMerchantItem[]>([]);
   const [isPartnersLoading, setIsPartnersLoading] = useState<boolean>(true);
-  const [logs, setLogs] = useState<ActivityLogItem[]>(INITIAL_LOG);
+  const [platformUsers, setPlatformUsers] = useState<AdminPlatformUserItem[]>([]);
+  const [isUsersLoading, setIsUsersLoading] = useState<boolean>(true);
+  const [logs, setLogs] = useState<ActivityLogItem[]>([]);
+  const [isLogsLoading, setIsLogsLoading] = useState<boolean>(true);
 
   const [toast, setToast] = useState<string | null>(null);
 
@@ -110,6 +115,34 @@ export const KolixAdminPage: React.FC = () => {
     }
   }, [handleAuthError]);
 
+  const fetchPlatformUsers = useCallback(async () => {
+    setIsUsersLoading(true);
+    try {
+      const res = await adminApi.getUsers();
+      setPlatformUsers(res.items || []);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de charger les utilisateurs.');
+      }
+    } finally {
+      setIsUsersLoading(false);
+    }
+  }, [handleAuthError]);
+
+  const fetchLogs = useCallback(async () => {
+    setIsLogsLoading(true);
+    try {
+      const res = await adminApi.getLogs();
+      setLogs(res.items || []);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de charger le journal d’activité.');
+      }
+    } finally {
+      setIsLogsLoading(false);
+    }
+  }, [handleAuthError]);
+
   useEffect(() => {
     const token = localStorage.getItem('kolix_admin_token');
     if (!token || token === 'kolix_admin_session_active') {
@@ -119,7 +152,9 @@ export const KolixAdminPage: React.FC = () => {
     }
     fetchMerchants();
     fetchPartnerMerchants();
-  }, [fetchMerchants, fetchPartnerMerchants, navigate]);
+    fetchPlatformUsers();
+    fetchLogs();
+  }, [fetchMerchants, fetchPartnerMerchants, fetchPlatformUsers, fetchLogs, navigate]);
 
   useEffect(() => {
     const token = localStorage.getItem('kolix_admin_token');
@@ -322,6 +357,71 @@ export const KolixAdminPage: React.FC = () => {
     }
   };
 
+  // Section Users: Platform Users & Superadmins Actions
+  const handleCreateUser = async (payload: CreateAdminUserPayload) => {
+    try {
+      const res = await adminApi.createUser(payload);
+      if (res?.user) {
+        setPlatformUsers((prev) => [res.user, ...prev]);
+        addLog(`a créé le compte ${res.user.role} de ${res.user.full_name}`);
+        if (res.user.role === 'Propriétaire') {
+          fetchMerchants();
+          fetchOverview(overviewPeriod);
+        }
+      }
+    } catch (err: any) {
+      handleAuthError(err);
+      throw err;
+    }
+  };
+
+  const handleUpdateUserRole = async (userId: string, role: string) => {
+    const target = platformUsers.find((u) => u.id === userId);
+    try {
+      await adminApi.updateUserRole(userId, role);
+      setPlatformUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, role } : u)));
+      addLog(`a changé le rôle de ${target?.full_name || 'cet utilisateur'} en ${role}`);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de modifier le rôle.');
+      }
+    }
+  };
+
+  const handleToggleUserStatus = async (userId: string) => {
+    const target = platformUsers.find((u) => u.id === userId);
+    try {
+      const res = await adminApi.toggleUserStatus(userId);
+      setPlatformUsers((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, is_active: res.is_active } : u))
+      );
+      addLog(
+        `${res.is_active ? 'a activé' : 'a suspendu'} l’utilisateur ${target?.full_name || ''}`.trim()
+      );
+      fetchMerchants();
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de modifier le statut de cet utilisateur.');
+      }
+    }
+  };
+
+  const handleDeleteUser = async (userId: string) => {
+    const target = platformUsers.find((u) => u.id === userId);
+    try {
+      await adminApi.deleteUser(userId);
+      setPlatformUsers((prev) => prev.filter((u) => u.id !== userId));
+      addLog(`a supprimé l’utilisateur ${target?.full_name || ''}`.trim());
+      fetchMerchants();
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de supprimer cet utilisateur.');
+      }
+    }
+  };
+
   // Section 4: Withdrawals Actions (laissé tel quel pour le moment)
   const handleApproveWithdrawal = (id: string) => {
     const w = withdrawals.find((x) => x.id === id);
@@ -366,6 +466,10 @@ export const KolixAdminPage: React.FC = () => {
             fetchOverview(overviewPeriod);
           } else if (sec === 'partners') {
             fetchPartnerMerchants();
+          } else if (sec === 'users') {
+            fetchPlatformUsers();
+          } else if (sec === 'log') {
+            fetchLogs();
           }
         }}
         pendingCount={pendingWithdrawalsCount}
@@ -455,6 +559,18 @@ export const KolixAdminPage: React.FC = () => {
             />
           )}
 
+          {currentSection === 'users' && (
+            <UsersSection
+              users={platformUsers}
+              onCreateUser={handleCreateUser}
+              onUpdateRole={handleUpdateUserRole}
+              onToggleStatus={handleToggleUserStatus}
+              onDeleteUser={handleDeleteUser}
+              isLoading={isUsersLoading}
+              globalSearchQuery={searchQuery}
+            />
+          )}
+
           {currentSection === 'withdraw' && (
             <WithdrawalsSection
               withdrawals={withdrawals}
@@ -463,7 +579,14 @@ export const KolixAdminPage: React.FC = () => {
             />
           )}
 
-          {currentSection === 'log' && <ActivityLogSection logs={logs} />}
+          {currentSection === 'log' && (
+            <ActivityLogSection
+              logs={logs}
+              onRefresh={fetchLogs}
+              isLoading={isLogsLoading}
+              globalSearchQuery={searchQuery}
+            />
+          )}
         </main>
       </div>
     </div>

@@ -4,6 +4,7 @@ import {
   LayoutDashboard, 
   Store, 
   Users, 
+  UserCog,
   CreditCard, 
   FileText, 
   LogOut,
@@ -29,10 +30,41 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   onCloseMobile,
   onLogout
 }) => {
+  const adminIdentity = React.useMemo(() => {
+    try {
+      const raw = localStorage.getItem('kolix_admin_user');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.name) {
+          const initials = parsed.name
+            .trim()
+            .split(/\s+/)
+            .map((p: string) => p[0])
+            .join('')
+            .toUpperCase()
+            .slice(0, 2);
+          return {
+            name: parsed.name,
+            role: parsed.role || 'Super administrateur',
+            initials: initials || 'SA',
+          };
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return {
+      name: 'Souleymane Sanogo',
+      role: 'Super administrateur',
+      initials: 'SS',
+    };
+  }, []);
+
   const navItems = [
     { id: 'overview' as AdminSection, label: 'Vue d’ensemble', icon: LayoutDashboard },
     { id: 'merchants' as AdminSection, label: 'Marchands', icon: Store },
     { id: 'partners' as AdminSection, label: 'Partenaires', icon: Users },
+    { id: 'users' as AdminSection, label: 'Utilisateur', icon: UserCog },
     { id: 'withdraw' as AdminSection, label: 'Retraits', icon: CreditCard, badge: pendingCount },
     { id: 'log' as AdminSection, label: 'Journal d’activité', icon: FileText },
   ];
@@ -98,11 +130,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       <div className="mt-auto border-t border-[#2E2A3D] pt-4 flex flex-col gap-3">
         <div className="flex items-center gap-3 pl-1">
           <span className="w-10 h-10 rounded-full bg-[#2E2A3D] text-white flex items-center justify-center text-sm font-bold shrink-0">
-            SS
+            {adminIdentity.initials}
           </span>
           <div className="flex flex-col min-w-0 flex-1">
-            <span className="text-sm font-bold text-white truncate">Souleymane Sanogo</span>
-            <span className="text-xs text-[#BDB5E8] truncate">Super administrateur</span>
+            <span className="text-sm font-bold text-white truncate">{adminIdentity.name}</span>
+            <span className="text-xs text-[#BDB5E8] truncate">{adminIdentity.role}</span>
           </div>
         </div>
 

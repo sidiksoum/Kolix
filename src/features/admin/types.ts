@@ -1,6 +1,6 @@
 // src/features/admin/types.ts
 
-export type AdminSection = 'overview' | 'merchants' | 'partners' | 'withdraw' | 'log';
+export type AdminSection = 'overview' | 'merchants' | 'partners' | 'users' | 'withdraw' | 'log';
 
 export type PlanType = 'Start' | 'Grow' | 'Pro' | 'Empire';
 export type MerchantStatus = 'Actif' | 'Essai' | 'Impayé' | 'Suspendu';
@@ -41,9 +41,11 @@ export interface PartnerAdminItem {
 }
 
 export interface ActivityLogItem {
+  id?: string;
   when: string;
   who: string;
   what: string;
+  category?: string;
 }
 
 export const INITIAL_MERCHANTS: MerchantAdminItem[] = [
