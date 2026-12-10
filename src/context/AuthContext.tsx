@@ -15,7 +15,12 @@ interface AuthContextType {
   registerStep1: (data: RegisterStep1Dto) => Promise<{ user_id: string; email?: string; phone: string; message: string; otp_debug?: string }>;
   verifyOtp: (identifier: string, otp_code: string) => Promise<AuthTokens>;
   logout: () => void;
-  switchShop: (shopName: string, domain: string) => void;
+  switchShop: (
+    shopName: string,
+    domain: string,
+    shopId?: string,
+    plan?: MerchantUser['currentShop']['plan']
+  ) => void;
   updatePlan: (plan: MerchantUser['currentShop']['plan']) => void;
 }
 
@@ -133,6 +138,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       setUser(updatedUser);
       localStorage.setItem('kolix_user_profile', JSON.stringify(updatedUser));
+      if (tokens.shop_id) {
+        localStorage.setItem('kolix_active_shop_id', tokens.shop_id);
+      } else {
+        localStorage.removeItem('kolix_active_shop_id');
+      }
       return tokens;
     } catch (err: any) {
       throw err;
@@ -175,6 +185,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     setUser(updatedUser);
     localStorage.setItem('kolix_user_profile', JSON.stringify(updatedUser));
+    if (tokens.shop_id) {
+      localStorage.setItem('kolix_active_shop_id', tokens.shop_id);
+    } else {
+      localStorage.removeItem('kolix_active_shop_id');
+    }
     return tokens;
   };
 
@@ -186,14 +201,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     toast.info('Vous êtes déconnecté.');
   };
 
-  const switchShop = (shopName: string, domain: string) => {
+  const switchShop = (
+    shopName: string,
+    domain: string,
+    shopId?: string,
+    plan?: MerchantUser['currentShop']['plan']
+  ) => {
     setUser(prev => {
       const next = {
         ...prev,
         currentShop: {
           ...prev.currentShop,
+          ...(shopId ? { id: shopId } : {}),
           name: shopName,
-          domain
+          domain,
+          ...(plan ? { plan } : {}),
         }
       };
       localStorage.setItem('kolix_user_profile', JSON.stringify(next));

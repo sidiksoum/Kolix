@@ -60,7 +60,7 @@ export const AccueilPage: React.FC = () => {
     }).catch(() => {
       setLoading(false);
     });
-  }, [period]);
+  }, [period, user?.currentShop?.id]);
 
   useEffect(() => {
     fetchDashboard(true);

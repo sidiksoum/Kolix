@@ -2,6 +2,8 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { StoreTemplate, MerchantStore, StoreCustomization, CreateStoreDto, UpdateStoreDto } from '../types/store';
 import { Product } from '../types/product';
 import { storeApi } from '../api/store.api';
+import { apiClient } from '../api/client';
+import { clearShopScopedCaches } from '../utils/sessionCleanup';
 import { useAuth } from './AuthContext';
 import { toast } from 'sonner';
 
@@ -33,7 +35,7 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { token, user } = useAuth();
+  const { token, user, switchShop } = useAuth();
   const [templates, setTemplates] = useState<StoreTemplate[]>([]);
   const [stores, setStores] = useState<MerchantStore[]>([]);
   const [activeStore, setActiveStore] = useState<MerchantStore | null>(null);
@@ -83,11 +85,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setStores(strs);
 
       const savedActiveId = localStorage.getItem('kolix_active_shop_id');
-      const found = strs.find(s => s.id === savedActiveId) || strs[0] || null;
+      const found = strs.find(s => s.id === savedActiveId) || strs.find(s => s.isActive) || strs[0] || null;
       setActiveStore(found);
 
       if (found) {
         localStorage.setItem('kolix_active_shop_id', found.id);
+        setStores(strs.map(s => ({ ...s, isActive: s.id === found.id })));
+        if (user?.currentShop?.id !== found.id || user?.currentShop?.name !== found.name) {
+          switchShop(found.name, found.domain, found.id, (found.plan as any) || undefined);
+        }
         const [custom, prods] = await Promise.all([
           storeApi.getCustomization(found.id),
           storeApi.getStoreProducts(found.id)
@@ -100,7 +106,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } finally {
       setIsLoading(false);
     }
-  }, [token]);
+  }, [token, user?.currentShop?.id, user?.currentShop?.name]);
 
   useEffect(() => {
     if (!token) {
@@ -118,10 +124,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!target) return;
 
     localStorage.setItem('kolix_active_shop_id', target.id);
-    setActiveStore(target);
+    setActiveStore({ ...target, isActive: true });
     setStores(prev => prev.map(s => ({ ...s, isActive: s.id === storeId })));
 
     try {
+      const actRes = await storeApi.activateStore(target.id);
+      if (actRes?.access_token) {
+        apiClient.setToken(actRes.access_token);
+      }
+      clearShopScopedCaches();
+      switchShop(target.name, target.domain, target.id, (target.plan as any) || undefined);
+
       const [custom, prods] = await Promise.all([
         storeApi.getCustomization(target.id),
         storeApi.getStoreProducts(target.id)
@@ -137,9 +150,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const createStore = async (data: CreateStoreDto): Promise<MerchantStore> => {
     try {
       const newSt = await storeApi.createStore(data);
-      setStores(prev => [newSt, ...prev.map(s => ({ ...s, isActive: false }))]);
-      setActiveStore(newSt);
       localStorage.setItem('kolix_active_shop_id', newSt.id);
+      clearShopScopedCaches();
+      setStores(prev => [{ ...newSt, isActive: true }, ...prev.map(s => ({ ...s, isActive: false }))]);
+      setActiveStore({ ...newSt, isActive: true });
+      switchShop(newSt.name, newSt.domain, newSt.id, (newSt.plan as any) || undefined);
       toast.success(`Boutique "${newSt.name}" créée avec succès !`);
       loadStoreProducts(newSt.id);
       return newSt;
@@ -155,6 +170,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setStores(prev => prev.map(s => s.id === storeId ? updated : s));
       if (activeStore?.id === storeId) {
         setActiveStore(updated);
+        switchShop(updated.name, updated.domain, updated.id, (updated.plan as any) || undefined);
       }
       toast.success(`Boutique "${updated.name}" mise à jour avec succès !`);
       return updated;

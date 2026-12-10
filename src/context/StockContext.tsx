@@ -62,7 +62,7 @@ export const StockProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return;
     }
     refreshStock(true);
-  }, [token, user?.id, refreshStock]);
+  }, [token, user?.id, user?.currentShop?.id, refreshStock]);
 
   // Écoute des mises à jour temps réel
   useEffect(() => {

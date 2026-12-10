@@ -60,7 +60,7 @@ export const WalletProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     refreshWallet();
-  }, [token, user?.id, refreshWallet]);
+  }, [token, user?.id, user?.currentShop?.id, refreshWallet]);
 
   const withdrawFunds = async (amount: number, accountId: string) => {
     try {

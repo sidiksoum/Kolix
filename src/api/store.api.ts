@@ -257,6 +257,17 @@ export const storeApi = {
     return updated;
   },
 
+  async activateStore(storeId: string): Promise<{
+    shop_id: string;
+    shop_name: string;
+    shop_domain: string;
+    plan?: string;
+    access_token?: string;
+  } | null> {
+    const res = await apiClient.post<{ data: any }>(API_ENDPOINTS.STORE.ACTIVATE(storeId), {});
+    return res?.data || (res as any) || null;
+  },
+
   async getStoreProducts(storeId: string): Promise<Product[]> {
     try {
       const res = await apiClient.get<{ data: any[] }>(API_ENDPOINTS.STORE.PRODUCTS(storeId));

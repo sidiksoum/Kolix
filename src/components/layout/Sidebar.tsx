@@ -61,7 +61,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
   // Données contextuelles réelles
   const { orders } = useOrders();
   const { inventory, kpis } = useStock();
-  const { stores } = useStore();
+  const { stores, activeStore } = useStore();
 
   const [productsCount, setProductsCount] = useState<number>(0);
   const [partnersCount, setPartnersCount] = useState<number>(0);
@@ -97,16 +97,27 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
     });
 
     return () => { isMounted = false; };
-  }, [user?.id, user?.currentShop?.id]);
+  }, [user?.id, user?.currentShop?.id, activeStore?.id]);
 
-  const shop = user?.currentShop || {
-    id: '',
-    name: 'Ma Boutique',
-    domain: 'maboutique.kolix.shop',
-    plan: 'Kolix Grow',
-    ordersCount: 0,
-    maxOrders: 1500
-  };
+  const shop = activeStore
+    ? {
+        id: activeStore.id,
+        name: activeStore.name,
+        domain: activeStore.domain,
+        plan: (activeStore.plan as any) || user?.currentShop?.plan || 'Kolix Grow',
+        ordersCount: activeStore.ordersCount ?? user?.currentShop?.ordersCount ?? 0,
+        maxOrders: activeStore.maxOrders ?? user?.currentShop?.maxOrders ?? 1500
+      }
+    : (user?.currentShop || {
+        id: '',
+        name: 'Ma Boutique',
+        domain: 'maboutique.kolix.shop',
+        plan: 'Kolix Grow',
+        ordersCount: 0,
+        maxOrders: 1500
+      });
+
+  const shopInitial = (shop.name || 'B').trim().charAt(0).toUpperCase() || 'B';
 
   const userPerms = user?.permissions || ['*'];
   const isOwner = user?.role === 'Propriétaire' || userPerms.includes('*');
@@ -164,11 +175,15 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
       {/* Current Shop Selector */}
       <button
         type="button"
+        onClick={() => {
+          navigate('/boutique');
+          onClose?.();
+        }}
         className="flex justify-between items-center bg-white/15 hover:bg-white/20 transition-colors text-white border-0 rounded-2xl px-3.5 py-3 text-sm cursor-pointer min-h-[52px] text-left shrink-0"
       >
         <div className="flex items-center gap-2.5 min-w-0 pr-2">
           <span className="w-8 h-8 rounded-xl bg-[#C93C72] text-white flex items-center justify-center font-extrabold text-sm flex-shrink-0">
-            S
+            {shopInitial}
           </span>
           <div className="min-w-0">
             <span className="text-[10px] text-[#E2DCFF] font-bold block uppercase tracking-wider">Boutique active</span>

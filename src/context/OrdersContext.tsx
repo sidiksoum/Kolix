@@ -56,7 +56,7 @@ export const OrdersProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       return;
     }
     refreshOrders(true);
-  }, [token, user?.id, refreshOrders]);
+  }, [token, user?.id, user?.currentShop?.id, refreshOrders]);
 
   // Écoute des mises à jour temps réel via WebSocket
   useEffect(() => {

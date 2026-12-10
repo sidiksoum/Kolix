@@ -60,7 +60,7 @@ function getAdminAuthHeaders(): Record<string, string> {
 export const adminApi = {
   login: async (email: string, password: string): Promise<AdminLoginResponse> => {
     const res = await apiClient.post<AdminLoginResponse>(
-      '/admin/login',
+      '/api/v1/admin/login',
       { email, password },
       { skipAuth: true }
     );
@@ -73,7 +73,7 @@ export const adminApi = {
 
   getOverview: async (period: OverviewPeriod = 'ensemble'): Promise<AdminOverviewResponse> => {
     return apiClient.get<AdminOverviewResponse>(
-      '/admin/overview',
+      '/api/v1/admin/overview',
       { period },
       {
         skipAuth: true,
@@ -83,7 +83,7 @@ export const adminApi = {
   },
 
   getMerchants: async (): Promise<AdminMerchantsResponse> => {
-    return apiClient.get<AdminMerchantsResponse>('/admin/merchants', undefined, {
+    return apiClient.get<AdminMerchantsResponse>('/api/v1/admin/merchants', undefined, {
       skipAuth: true,
       headers: getAdminAuthHeaders(),
     });
@@ -91,7 +91,7 @@ export const adminApi = {
 
   updateMerchantPlan: async (merchantId: string, plan: PlanType): Promise<{ status: string; plan: PlanType }> => {
     return apiClient.request<{ status: string; plan: PlanType }>(
-      `/admin/merchants/${merchantId}/plan`,
+      `/api/v1/admin/merchants/${merchantId}/plan`,
       {
         method: 'PATCH',
         body: JSON.stringify({ plan }),
@@ -103,7 +103,7 @@ export const adminApi = {
 
   extendMerchantTrial: async (merchantId: string): Promise<{ status: string; trial_until: string }> => {
     return apiClient.post<{ status: string; trial_until: string }>(
-      `/admin/merchants/${merchantId}/extend-trial`,
+      `/api/v1/admin/merchants/${merchantId}/extend-trial`,
       {},
       {
         skipAuth: true,
@@ -114,7 +114,7 @@ export const adminApi = {
 
   toggleMerchantSuspend: async (merchantId: string): Promise<{ status: string; merchant_status: 'Actif' | 'Suspendu' }> => {
     return apiClient.request<{ status: string; merchant_status: 'Actif' | 'Suspendu' }>(
-      `/admin/merchants/${merchantId}/suspend`,
+      `/api/v1/admin/merchants/${merchantId}/suspend`,
       {
         method: 'PATCH',
         skipAuth: true,
@@ -125,7 +125,7 @@ export const adminApi = {
 
   deleteMerchant: async (merchantId: string): Promise<{ status: string; deleted: boolean }> => {
     return apiClient.request<{ status: string; deleted: boolean }>(
-      `/admin/merchants/${merchantId}`,
+      `/api/v1/admin/merchants/${merchantId}`,
       {
         method: 'DELETE',
         skipAuth: true,

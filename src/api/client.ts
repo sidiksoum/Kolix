@@ -66,6 +66,11 @@ class ApiClient {
       requestHeaders['Authorization'] = `Bearer ${activeToken}`;
     }
 
+    const activeShopId = typeof localStorage !== 'undefined' ? localStorage.getItem('kolix_active_shop_id') : null;
+    if (!skipAuth && activeShopId && !requestHeaders['X-Shop-Id']) {
+      requestHeaders['X-Shop-Id'] = activeShopId;
+    }
+
     const config: RequestInit = {
       signal: customConfig.signal || (typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(30000) : undefined),
       ...customConfig,

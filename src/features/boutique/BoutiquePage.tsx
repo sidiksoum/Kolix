@@ -660,7 +660,7 @@ export const BoutiquePage: React.FC = () => {
                       onClick={(e) => {
                         e.stopPropagation();
                         switchActiveStore(store.id);
-                        setSelectedStore(store);
+                        setSelectedStore({ ...store, isActive: true });
                       }}
                       className="rounded-2xl text-xs"
                     >

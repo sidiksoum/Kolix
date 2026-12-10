@@ -48,6 +48,7 @@ export const API_ENDPOINTS = {
     PRODUCTS: (storeId: string) => `/api/v1/stores/${storeId}/products`,
     CUSTOMIZATION: (storeId: string) => `/api/v1/stores/${storeId}/customization`,
     DOMAINS: (storeId: string) => `/api/v1/stores/${storeId}/domains`,
+    ACTIVATE: (storeId: string) => `/api/v1/stores/${storeId}/activate`,
   },
   ANALYTICS: {
     DASHBOARD: (period: string) => `/api/v1/analytics/dashboard?period=${period}`,

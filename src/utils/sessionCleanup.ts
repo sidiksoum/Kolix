@@ -15,6 +15,26 @@ const SESSION_CACHE_KEYS = [
 
 export const SESSION_CHANGED_EVENT = 'kolix:session-changed';
 
+export function clearShopScopedCaches(): void {
+  try {
+    [
+      'kolix_products',
+      'kolix_orders',
+      'kolix_inventory',
+      'kolix_wallet',
+      'kolix_transactions',
+      'kolix_whatsapp_campaigns',
+      'kolix_whatsapp_audiences',
+    ].forEach((key) => localStorage.removeItem(key));
+  } catch {
+    // Ignore storage errors
+  }
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SESSION_CHANGED_EVENT));
+  }
+}
+
 export function clearMerchantDataCaches(): void {
   try {
     SESSION_CACHE_KEYS.forEach((key) => localStorage.removeItem(key));
