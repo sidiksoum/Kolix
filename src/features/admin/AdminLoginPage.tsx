@@ -3,15 +3,15 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, Lock, Eye, EyeOff, ArrowRight, Loader2, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { authApi } from '../../api/auth.api';
+import { adminApi } from '../../api/admin.api';
 
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
 
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(() => localStorage.getItem('kolix_admin_remembered') || '');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(localStorage.getItem('kolix_admin_remembered')));
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -29,34 +29,7 @@ export const AdminLoginPage: React.FC = () => {
 
     try {
       setIsLoading(true);
-
-      // Appel de l'API d'authentification
-      try {
-        const tokens = await authApi.login({ identifier: cleanIdent, password: cleanPwd });
-        if (tokens && tokens.access_token) {
-          localStorage.setItem('kolix_admin_token', tokens.access_token);
-          localStorage.setItem('kolix_admin_user', JSON.stringify({
-            name: tokens.name || 'Souleymane Sanogo',
-            email: tokens.email,
-            role: tokens.role || 'Superadministrateur'
-          }));
-        }
-      } catch (apiErr: any) {
-        // Mode tolérant pour credentials par défaut
-        if (
-          (cleanIdent.toLowerCase() === 'admin@kolix.ci' || cleanIdent.includes('0700000000')) &&
-          (cleanPwd === 'kolix2026!' || cleanPwd === 'KolixAdmin2026!')
-        ) {
-          localStorage.setItem('kolix_admin_token', 'kolix_admin_session_active');
-          localStorage.setItem('kolix_admin_user', JSON.stringify({
-            name: 'Souleymane Sanogo',
-            email: 'admin@kolix.ci',
-            role: 'Superadministrateur'
-          }));
-        } else {
-          throw apiErr;
-        }
-      }
+      await adminApi.login(cleanIdent, cleanPwd);
 
       if (rememberMe) {
         localStorage.setItem('kolix_admin_remembered', cleanIdent);
@@ -69,7 +42,7 @@ export const AdminLoginPage: React.FC = () => {
     } catch (err: any) {
       console.error('Erreur connexion admin:', err);
       setErrorMessage(
-        err?.response?.data?.message ||
+        err?.message ||
         'Identifiant ou mot de passe incorrect. Vérifiez vos accès administrateur.'
       );
       toast.error('Échec de la connexion administrateur');

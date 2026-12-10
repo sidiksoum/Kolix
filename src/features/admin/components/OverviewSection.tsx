@@ -1,243 +1,407 @@
 // src/features/admin/components/OverviewSection.tsx
 import React from 'react';
-import { ChevronRight } from 'lucide-react';
-import { AdminSection } from '../types';
+import {
+  TrendingUp,
+  Store,
+  CreditCard,
+  Clock,
+  UserPlus,
+  Percent,
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+} from 'lucide-react';
+import type { AdminSection } from '../types';
+import type { AdminOverviewResponse, OverviewPeriod } from '../../../api/admin.api';
 
 interface OverviewSectionProps {
   onNavigate: (section: AdminSection, filter?: string) => void;
+  overview: AdminOverviewResponse | null;
+  period: OverviewPeriod;
+  onPeriodChange: (period: OverviewPeriod) => void;
+  isLoading?: boolean;
   pendingWithdrawalsCount: number;
   unpaidCount: number;
   trialEndingCount: number;
   suspendedCount: number;
 }
 
+const PERIOD_OPTIONS: { id: OverviewPeriod; label: string }[] = [
+  { id: 'jour', label: 'Jour' },
+  { id: 'semaine', label: 'Semaine' },
+  { id: 'mois', label: 'Mois' },
+  { id: 'ensemble', label: 'Ensemble' },
+];
+
+const PLAN_COLORS: Record<string, string> = {
+  Start: '#9B87F5',
+  Grow: '#6C4CF1',
+  Pro: '#4B2FD6',
+  Empire: '#16131F',
+};
+
+function formatPrice(val: number): string {
+  return Math.round(val).toLocaleString('fr-FR').replace(/\u202f|\u00a0/g, ' ');
+}
+
 export const OverviewSection: React.FC<OverviewSectionProps> = ({
   onNavigate,
+  overview,
+  period,
+  onPeriodChange,
+  isLoading = false,
   pendingWithdrawalsCount,
   unpaidCount,
   trialEndingCount,
   suspendedCount,
 }) => {
-  const kpis = [
-    {
-      hero: true,
-      label: 'Revenu mensuel récurrent',
-      value: '5 480 000 FCFA',
-      note: 'Abonnements actifs',
-    },
-    {
-      hero: false,
-      label: 'Marchands inscrits',
-      value: '1 248',
-      note: 'Depuis le lancement',
-    },
-    {
-      hero: false,
-      label: 'Abonnés payants',
-      value: '612',
-      note: '49 % des inscrits',
-    },
-    {
-      hero: false,
-      label: 'En essai gratuit',
-      value: '184',
-      note: 'Fin d’essai sous 7 jours',
-    },
-    {
-      hero: false,
-      label: 'Inscriptions (30 j)',
-      value: '236',
-      note: '↗ +14 % vs mois précédent',
-    },
-    {
-      hero: false,
-      label: 'Essai → payant',
-      value: '41 %',
-      note: 'Sur les 90 derniers jours',
-    },
+  const mrr = overview?.mrr ?? 0;
+  const totalMerchants = overview?.total_merchants ?? 0;
+  const allMerchantsCount = overview?.all_merchants_count ?? totalMerchants;
+  const paidCount = overview?.paid_count ?? 0;
+  const trialCount = overview?.trial_count ?? 0;
+  const signupsCount = overview?.signups_count ?? 0;
+  const signupsTitle = overview?.signups_title ?? 'Inscriptions';
+  const conversionRate = overview?.conversion_rate ?? 0;
+  const chartTitle = overview?.chart_title ?? 'Nouvelles inscriptions · 6 derniers mois';
+  const chartSeries = overview?.chart_series ?? [];
+  const plansBreakdown = overview?.plans_breakdown ?? [
+    { name: 'Kolix Start', plan_key: 'Start' as const, count: 0, mrr: 0 },
+    { name: 'Kolix Grow', plan_key: 'Grow' as const, count: 0, mrr: 0 },
+    { name: 'Kolix Pro', plan_key: 'Pro' as const, count: 0, mrr: 0 },
+    { name: 'Kolix Empire', plan_key: 'Empire' as const, count: 0, mrr: 0 },
   ];
 
-  const signupsData = [
-    { label: 'Juin', n: 98 },
-    { label: 'Juil.', n: 132 },
-    { label: 'Août', n: 161 },
-    { label: 'Sept.', n: 188 },
-    { label: 'Oct.', n: 207 },
-    { label: 'Nov.', n: 236 },
-  ];
+  const liveUnpaid = overview?.todo?.unpaid_count ?? unpaidCount;
+  const liveTrial = overview?.todo?.trial_ending_count ?? trialEndingCount;
+  const liveSuspended = overview?.todo?.suspended_count ?? suspendedCount;
 
-  const planSplit = [
-    { name: 'Kolix Start', count: 268, mrr: '1 340 000 FCFA', pct: 100, color: '#6C4CF1' },
-    { name: 'Kolix Grow', count: 214, mrr: '2 140 000 FCFA', pct: 80, color: '#6C4CF1' },
-    { name: 'Kolix Pro', count: 118, mrr: '1 770 000 FCFA', pct: 44, color: '#241D5E' },
-    { name: 'Kolix Empire', count: 12, mrr: '720 000 FCFA', pct: 5, color: '#F5C800' },
-  ];
-
-  const todoItems = [
-    {
-      count: pendingWithdrawalsCount,
-      label: 'retraits en attente de validation',
-      section: 'withdraw' as AdminSection,
-      bg: '#FFF6CC',
-      fg: '#4D3B00',
-    },
-    {
-      count: unpaidCount,
-      label: 'abonnement impayé à relancer',
-      section: 'merchants' as AdminSection,
-      filter: 'Impayé',
-      bg: '#FFF0D6',
-      fg: '#6B4100',
-    },
-    {
-      count: trialEndingCount,
-      label: 'essais qui se terminent cette semaine',
-      section: 'merchants' as AdminSection,
-      filter: 'Essai',
-      bg: '#E8EEFB',
-      fg: '#1F3F8A',
-    },
-    {
-      count: suspendedCount,
-      label: 'compte suspendu à réexaminer',
-      section: 'merchants' as AdminSection,
-      filter: 'Suspendu',
-      bg: '#FCE3E0',
-      fg: '#8A2414',
-    },
-  ];
+  const maxChartVal = Math.max(1, ...chartSeries.map((c) => c.count));
+  const totalPaidPlans = Math.max(1, plansBreakdown.reduce((acc, p) => acc + p.count, 0));
 
   return (
-    <div className="flex flex-col gap-6 animate-fade-in">
-      {/* Title */}
-      <div>
-        <h1 className="text-3xl font-extrabold text-[#16131F] tracking-tight">Vue d’ensemble</h1>
-        <p className="text-sm text-[#5E5A70] mt-1 font-medium">
-          L’état de la plateforme Kolix, toutes boutiques confondues.
-        </p>
+    <div className="flex flex-col gap-6 animate-in fade-in duration-300">
+      {/* Header + Filtre Jour / Semaine / Mois / Ensemble */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold text-[#16131F] tracking-tight">Vue d’ensemble</h1>
+          <p className="text-sm text-[#5E5A70] mt-1 font-medium">
+            Suivi temps réel des abonnements, revenus récurrents et actions prioritaires
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3 self-start sm:self-auto">
+          {isLoading && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6C4CF1]">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Actualisation...
+            </span>
+          )}
+          <div
+            role="tablist"
+            aria-label="Filtrer la vue d’ensemble par période"
+            className="inline-flex items-center bg-white border border-[#E2DCF8] rounded-2xl p-1 shadow-xs"
+          >
+            {PERIOD_OPTIONS.map((opt) => {
+              const active = period === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => onPeriodChange(opt.id)}
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    active
+                      ? 'bg-[#6C4CF1] text-white shadow-sm shadow-[#6C4CF1]/25'
+                      : 'text-[#5E5A70] hover:text-[#16131F] hover:bg-[#F7F5FD]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
-      {/* 6 KPI Cards Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">
-        {kpis.map((kpi, idx) => (
-          <div
-            key={idx}
-            className={`rounded-[18px] p-5 flex flex-col justify-between gap-2.5 transition-all ${
-              kpi.hero
-                ? 'bg-[#6C4CF1] text-white shadow-lg shadow-[#6C4CF1]/20'
-                : 'bg-white text-[#16131F] shadow-sm border border-[#EEEAFB]'
-            }`}
-          >
-            <span
-              className={`text-xs font-semibold ${
-                kpi.hero ? 'text-[#EDE8FF]' : 'text-[#5E5A70]'
-              }`}
-            >
-              {kpi.label}
+      {/* 6 KPIs */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* Hero MRR Card */}
+        <div className="bg-gradient-to-br from-[#6C4CF1] to-[#5638D6] text-white rounded-3xl p-6 shadow-lg shadow-[#6C4CF1]/20 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-white/80">
+              MRR ({overview?.period_label || 'ensemble'})
             </span>
-            <span className="text-2xl font-bold tracking-tight whitespace-nowrap">
-              {kpi.value}
-            </span>
-            <span
-              className={`text-[11px] font-medium ${
-                kpi.hero ? 'text-[#EDE8FF]' : 'text-[#5E5A70]'
-              }`}
-            >
-              {kpi.note}
+            <span className="w-9 h-9 rounded-2xl bg-white/15 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4 text-white" />
             </span>
           </div>
-        ))}
+          <div>
+            <div className="text-3xl font-black tracking-tight">
+              {formatPrice(mrr)} <span className="text-base font-bold text-white/85">FCFA</span>
+            </div>
+            <div className="mt-2 flex items-center gap-2 text-xs text-white/85 font-medium">
+              {overview?.mrr_delta_pct !== null && overview?.mrr_delta_pct !== undefined ? (
+                <span className="px-2 py-0.5 rounded-full bg-white/20 font-bold text-white">
+                  {overview.mrr_delta_pct >= 0 ? '+' : ''}
+                  {overview.mrr_delta_pct} %
+                </span>
+              ) : null}
+              <span>Revenus mensuels récurrents actifs</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Marchands inscrits */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5E5A70]">
+              Marchands inscrits
+            </span>
+            <span className="w-9 h-9 rounded-2xl bg-[#F4F1FE] text-[#6C4CF1] flex items-center justify-center">
+              <Store className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-3xl font-black text-[#16131F] tracking-tight">
+              {formatPrice(totalMerchants)}
+            </div>
+            <p className="text-xs text-[#5E5A70] mt-1 font-medium">
+              {period === 'ensemble'
+                ? 'Comptes marchands actifs et enregistrés'
+                : `Sur ${formatPrice(allMerchantsCount)} marchands au total`}
+            </p>
+          </div>
+        </div>
+
+        {/* Abonnés payants */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5E5A70]">
+              Abonnés payants
+            </span>
+            <span className="w-9 h-9 rounded-2xl bg-[#EAF7F0] text-[#1E5E3F] flex items-center justify-center">
+              <CreditCard className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-3xl font-black text-[#16131F] tracking-tight">
+              {formatPrice(paidCount)}
+            </div>
+            <p className="text-xs text-[#5E5A70] mt-1 font-medium">
+              Boutiques en statut Actif sur la période
+            </p>
+          </div>
+        </div>
+
+        {/* En essai gratuit */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5E5A70]">
+              En essai gratuit
+            </span>
+            <span className="w-9 h-9 rounded-2xl bg-[#FFF0D6] text-[#6B4100] flex items-center justify-center">
+              <Clock className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-3xl font-black text-[#16131F] tracking-tight">
+              {formatPrice(trialCount)}
+            </div>
+            <p className="text-xs text-[#5E5A70] mt-1 font-medium">
+              Comptes en période de découverte
+            </p>
+          </div>
+        </div>
+
+        {/* Inscriptions période */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5E5A70]">
+              {signupsTitle}
+            </span>
+            <span className="w-9 h-9 rounded-2xl bg-[#F4F1FE] text-[#6C4CF1] flex items-center justify-center">
+              <UserPlus className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-3xl font-black text-[#16131F] tracking-tight">
+              {formatPrice(signupsCount)}
+            </div>
+            <p className="text-xs text-[#5E5A70] mt-1 font-medium">
+              Nouveaux comptes créés ({overview?.period_label || 'ensemble'})
+            </p>
+          </div>
+        </div>
+
+        {/* Essai -> payant */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#5E5A70]">
+              Essai → payant
+            </span>
+            <span className="w-9 h-9 rounded-2xl bg-[#EAF7F0] text-[#1E5E3F] flex items-center justify-center">
+              <Percent className="w-4 h-4" />
+            </span>
+          </div>
+          <div>
+            <div className="text-3xl font-black text-[#16131F] tracking-tight">
+              {conversionRate.toLocaleString('fr-FR')} %
+            </div>
+            <p className="text-xs text-[#5E5A70] mt-1 font-medium">
+              Taux de conversion en abonnement payant
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Middle Row: Signups Chart & Plan Split */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-        {/* Signups Chart (2 cols) */}
-        <section className="lg:col-span-2 bg-white rounded-[18px] p-6 shadow-sm border border-[#EEEAFB] flex flex-col justify-between gap-4">
-          <h2 className="text-base font-bold text-[#16131F]">
-            Nouvelles inscriptions · 6 derniers mois
-          </h2>
+      {/* Graphique inscriptions & Répartition par plan */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2 bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col justify-between gap-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="text-base font-extrabold text-[#16131F]">{chartTitle}</h2>
+              <p className="text-xs text-[#5E5A70] mt-0.5 font-medium">
+                Évolution des créations de boutiques sur la période sélectionnée
+              </p>
+            </div>
+            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#F4F1FE] text-[#3F25A8]">
+              {formatPrice(chartSeries.reduce((s, c) => s + c.count, 0))} créations
+            </span>
+          </div>
 
-          <div className="grid grid-cols-6 gap-3 sm:gap-4 h-48 items-end border-b border-[#E2DCF8] pb-3">
-            {signupsData.map((item, idx) => {
-              const heightPx = Math.round((item.n / 236) * 150);
-              const isLatest = idx === signupsData.length - 1;
-              return (
-                <div key={item.label} className="flex flex-col items-center justify-end h-full gap-2 group">
-                  <span className="text-xs font-bold text-[#16131F] group-hover:text-[#6C4CF1] transition-colors">
-                    {item.n}
-                  </span>
+          {chartSeries.length === 0 ? (
+            <div className="h-44 flex items-center justify-center text-sm text-[#5E5A70] font-medium">
+              Aucune donnée d’inscription disponible sur cette période.
+            </div>
+          ) : (
+            <div className="h-48 flex items-end justify-between gap-3 pt-6 px-1">
+              {chartSeries.map((point) => {
+                const heightPct = Math.max(8, Math.round((point.count / maxChartVal) * 100));
+                return (
                   <div
-                    style={{ height: `${heightPx}px` }}
-                    className={`w-full max-w-[46px] rounded-t-lg transition-all duration-300 ${
-                      isLatest
-                        ? 'bg-[#6C4CF1] shadow-md shadow-[#6C4CF1]/20'
-                        : 'bg-[#B9AAFF] hover:bg-[#9E8BF8]'
-                    }`}
-                  />
+                    key={point.label}
+                    className="flex-1 flex flex-col items-center justify-end gap-2 h-full group"
+                  >
+                    <span className="text-xs font-bold text-[#16131F] opacity-85 group-hover:text-[#6C4CF1] transition-colors">
+                      {point.count}
+                    </span>
+                    <div className="w-full max-w-[44px] flex-1 flex items-end">
+                      <div
+                        style={{ height: `${heightPct}%` }}
+                        className="w-full rounded-t-xl bg-gradient-to-t from-[#6C4CF1] to-[#8C72F8] group-hover:from-[#5638D6] group-hover:to-[#6C4CF1] transition-all duration-300 shadow-xs"
+                      />
+                    </div>
+                    <span className="text-[11px] font-semibold text-[#5E5A70] whitespace-nowrap">
+                      {point.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Abonnés payants par plan */}
+        <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col gap-5">
+          <div>
+            <h2 className="text-base font-extrabold text-[#16131F]">Abonnés payants par plan</h2>
+            <p className="text-xs text-[#5E5A70] mt-0.5 font-medium">
+              Répartition des {formatPrice(paidCount)} comptes actifs
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {plansBreakdown.map((item) => {
+              const pct = paidCount > 0 ? Math.round((item.count / totalPaidPlans) * 100) : 0;
+              const barColor = PLAN_COLORS[item.plan_key] || '#6C4CF1';
+              return (
+                <div key={item.name} className="flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold text-[#16131F]">{item.name}</span>
+                    <span className="text-[#5E5A70] font-semibold">
+                      {item.count} · {formatPrice(item.mrr)} F
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 bg-[#F4F1FE] rounded-full overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{ width: `${pct}%`, backgroundColor: barColor }}
+                    />
+                  </div>
                 </div>
               );
             })}
           </div>
-
-          <div className="grid grid-cols-6 gap-3 sm:gap-4 text-center">
-            {signupsData.map((item) => (
-              <span key={item.label} className="text-xs font-semibold text-[#5E5A70]">
-                {item.label}
-              </span>
-            ))}
-          </div>
-        </section>
-
-        {/* Plan Split (1 col) */}
-        <section className="bg-white rounded-[18px] p-6 shadow-sm border border-[#EEEAFB] flex flex-col justify-between gap-4">
-          <h2 className="text-base font-bold text-[#16131F]">Abonnés payants par plan</h2>
-
-          <div className="flex flex-col gap-4">
-            {planSplit.map((p) => (
-              <div key={p.name} className="flex flex-col gap-1.5">
-                <div className="flex justify-between items-center text-sm">
-                  <span className="font-semibold text-[#16131F]">{p.name}</span>
-                  <span className="text-xs text-[#5E5A70]">
-                    <strong className="text-[#16131F]">{p.count}</strong> · {p.mrr}
-                  </span>
-                </div>
-                <div className="h-2 bg-[#F0EDFB] rounded-full overflow-hidden">
-                  <div
-                    style={{ width: `${p.pct}%`, backgroundColor: p.color }}
-                    className="h-full rounded-full transition-all duration-500"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
+        </div>
       </div>
 
-      {/* Bottom Section: To Do */}
-      <section className="bg-white rounded-[18px] p-6 shadow-sm border border-[#EEEAFB] flex flex-col gap-2">
-        <h2 className="text-base font-bold text-[#16131F] mb-1">À traiter</h2>
-        <div className="divide-y divide-[#F0EDFB]">
-          {todoItems.map((item, idx) => (
-            <button
-              key={idx}
-              onClick={() => onNavigate(item.section, item.filter)}
-              className="w-full flex items-center gap-3.5 py-3 hover:bg-gray-50/70 rounded-xl px-2 transition-colors cursor-pointer text-left text-sm"
-            >
-              <span
-                style={{ backgroundColor: item.bg, color: item.fg }}
-                className="w-8 h-8 rounded-xl flex items-center justify-center font-bold text-xs shrink-0"
-              >
-                {item.count}
-              </span>
-              <span className="flex-1 font-medium text-[#16131F]">{item.label}</span>
-              <span className="text-xs font-bold text-[#5E5A70] flex items-center gap-1">
-                Ouvrir <ChevronRight className="w-3.5 h-3.5" />
-              </span>
-            </button>
-          ))}
+      {/* À traiter */}
+      <div className="bg-white rounded-3xl border border-[#ECE8F9] p-6 shadow-xs flex flex-col gap-4">
+        <div className="flex items-center gap-2">
+          <AlertCircle className="w-5 h-5 text-[#6C4CF1]" />
+          <h2 className="text-base font-extrabold text-[#16131F]">À traiter</h2>
         </div>
-      </section>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <button
+            type="button"
+            onClick={() => onNavigate('withdraw')}
+            className="p-4 rounded-2xl border border-[#ECE8F9] hover:border-[#6C4CF1]/40 hover:bg-[#FAF8FF] text-left transition-all flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <div>
+              <div className="text-xl font-black text-[#16131F]">{pendingWithdrawalsCount}</div>
+              <div className="text-xs font-semibold text-[#5E5A70] mt-0.5">
+                Retraits en attente de validation
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#6C4CF1] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('merchants', 'Impayé')}
+            className="p-4 rounded-2xl border border-[#ECE8F9] hover:border-[#6C4CF1]/40 hover:bg-[#FAF8FF] text-left transition-all flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <div>
+              <div className="text-xl font-black text-[#A3202F]">{liveUnpaid}</div>
+              <div className="text-xs font-semibold text-[#5E5A70] mt-0.5">
+                Paiements d’abonnement impayés
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#6C4CF1] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('merchants', 'Essai')}
+            className="p-4 rounded-2xl border border-[#ECE8F9] hover:border-[#6C4CF1]/40 hover:bg-[#FAF8FF] text-left transition-all flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <div>
+              <div className="text-xl font-black text-[#6B4100]">{liveTrial}</div>
+              <div className="text-xs font-semibold text-[#5E5A70] mt-0.5">
+                Comptes en essai gratuit
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#6C4CF1] shrink-0" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('merchants', 'Suspendu')}
+            className="p-4 rounded-2xl border border-[#ECE8F9] hover:border-[#6C4CF1]/40 hover:bg-[#FAF8FF] text-left transition-all flex items-center justify-between gap-3 cursor-pointer"
+          >
+            <div>
+              <div className="text-xl font-black text-[#16131F]">{liveSuspended}</div>
+              <div className="text-xs font-semibold text-[#5E5A70] mt-0.5">
+                Comptes suspendus à revoir
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-[#6C4CF1] shrink-0" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 };
-

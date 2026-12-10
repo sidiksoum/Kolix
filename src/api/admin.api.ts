@@ -1,0 +1,136 @@
+import { apiClient } from './client';
+import type { MerchantAdminItem, PlanType } from '../features/admin/types';
+
+export type OverviewPeriod = 'jour' | 'semaine' | 'mois' | 'ensemble';
+
+export interface OverviewChartPoint {
+  label: string;
+  count: number;
+}
+
+export interface OverviewPlanBreakdownItem {
+  name: string;
+  plan_key: PlanType;
+  count: number;
+  mrr: number;
+}
+
+export interface AdminOverviewResponse {
+  period: OverviewPeriod;
+  period_label: string;
+  mrr: number;
+  mrr_delta_pct: number | null;
+  total_merchants: number;
+  all_merchants_count: number;
+  paid_count: number;
+  trial_count: number;
+  signups_count: number;
+  signups_title: string;
+  conversion_rate: number;
+  chart_title: string;
+  chart_series: OverviewChartPoint[];
+  plans_breakdown: OverviewPlanBreakdownItem[];
+  todo: {
+    unpaid_count: number;
+    trial_ending_count: number;
+    suspended_count: number;
+  };
+}
+
+export interface AdminMerchantsResponse {
+  items: MerchantAdminItem[];
+  total: number;
+}
+
+export interface AdminLoginResponse {
+  access_token: string;
+  token_type: string;
+  admin: {
+    email: string;
+    name: string;
+    role: string;
+  };
+}
+
+function getAdminAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem('kolix_admin_token') || '';
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+export const adminApi = {
+  login: async (email: string, password: string): Promise<AdminLoginResponse> => {
+    const res = await apiClient.post<AdminLoginResponse>(
+      '/admin/login',
+      { email, password },
+      { skipAuth: true }
+    );
+    if (res.access_token) {
+      localStorage.setItem('kolix_admin_token', res.access_token);
+      localStorage.setItem('kolix_admin_user', JSON.stringify(res.admin));
+    }
+    return res;
+  },
+
+  getOverview: async (period: OverviewPeriod = 'ensemble'): Promise<AdminOverviewResponse> => {
+    return apiClient.get<AdminOverviewResponse>(
+      '/admin/overview',
+      { period },
+      {
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  getMerchants: async (): Promise<AdminMerchantsResponse> => {
+    return apiClient.get<AdminMerchantsResponse>('/admin/merchants', undefined, {
+      skipAuth: true,
+      headers: getAdminAuthHeaders(),
+    });
+  },
+
+  updateMerchantPlan: async (merchantId: string, plan: PlanType): Promise<{ status: string; plan: PlanType }> => {
+    return apiClient.request<{ status: string; plan: PlanType }>(
+      `/admin/merchants/${merchantId}/plan`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ plan }),
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  extendMerchantTrial: async (merchantId: string): Promise<{ status: string; trial_until: string }> => {
+    return apiClient.post<{ status: string; trial_until: string }>(
+      `/admin/merchants/${merchantId}/extend-trial`,
+      {},
+      {
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  toggleMerchantSuspend: async (merchantId: string): Promise<{ status: string; merchant_status: 'Actif' | 'Suspendu' }> => {
+    return apiClient.request<{ status: string; merchant_status: 'Actif' | 'Suspendu' }>(
+      `/admin/merchants/${merchantId}/suspend`,
+      {
+        method: 'PATCH',
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  deleteMerchant: async (merchantId: string): Promise<{ status: string; deleted: boolean }> => {
+    return apiClient.request<{ status: string; deleted: boolean }>(
+      `/admin/merchants/${merchantId}`,
+      {
+        method: 'DELETE',
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+};

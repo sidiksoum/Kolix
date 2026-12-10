@@ -1,7 +1,7 @@
 // src/features/admin/KolixAdminPage.tsx
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, CheckCircle2 } from 'lucide-react';
+import { X, CheckCircle2, Loader2 } from 'lucide-react';
 import { AdminSidebar } from './components/AdminSidebar';
 import { AdminHeader } from './components/AdminHeader';
 import { OverviewSection } from './components/OverviewSection';
@@ -9,17 +9,21 @@ import { MerchantsSection } from './components/MerchantsSection';
 import { PartnersSection } from './components/PartnersSection';
 import { WithdrawalsSection } from './components/WithdrawalsSection';
 import { ActivityLogSection } from './components/ActivityLogSection';
-import { 
-  AdminSection, 
-  PlanType, 
-  INITIAL_MERCHANTS, 
-  INITIAL_WITHDRAWALS, 
-  INITIAL_PARTNERS, 
+import {
+  adminApi,
+  type AdminOverviewResponse,
+  type OverviewPeriod,
+} from '../../api/admin.api';
+import {
+  AdminSection,
+  PlanType,
+  INITIAL_WITHDRAWALS,
+  INITIAL_PARTNERS,
   INITIAL_LOG,
   MerchantAdminItem,
   WithdrawalAdminItem,
   PartnerAdminItem,
-  ActivityLogItem
+  ActivityLogItem,
 } from './types';
 
 export const KolixAdminPage: React.FC = () => {
@@ -30,14 +34,84 @@ export const KolixAdminPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [filterChip, setFilterChip] = useState('all');
 
-  const [merchants, setMerchants] = useState<MerchantAdminItem[]>(INITIAL_MERCHANTS);
-  const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>('m1');
+  const [overviewPeriod, setOverviewPeriod] = useState<OverviewPeriod>('ensemble');
+  const [overviewData, setOverviewData] = useState<AdminOverviewResponse | null>(null);
+  const [isOverviewLoading, setIsOverviewLoading] = useState<boolean>(true);
+
+  const [merchants, setMerchants] = useState<MerchantAdminItem[]>([]);
+  const [isMerchantsLoading, setIsMerchantsLoading] = useState<boolean>(true);
+  const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
+
   const [withdrawals, setWithdrawals] = useState<WithdrawalAdminItem[]>(INITIAL_WITHDRAWALS);
   const [partners, setPartners] = useState<PartnerAdminItem[]>(INITIAL_PARTNERS);
   const [logs, setLogs] = useState<ActivityLogItem[]>(INITIAL_LOG);
 
   const [toast, setToast] = useState<string | null>(null);
   const [generatedLink, setGeneratedLink] = useState<{ link: string; code: string } | null>(null);
+
+  const handleAuthError = useCallback(
+    (err: any) => {
+      if (err?.status === 401 || err?.status === 403) {
+        localStorage.removeItem('kolix_admin_token');
+        localStorage.removeItem('kolix_admin_user');
+        navigate('/admin/login');
+        return true;
+      }
+      return false;
+    },
+    [navigate]
+  );
+
+  const fetchOverview = useCallback(
+    async (period: OverviewPeriod) => {
+      setIsOverviewLoading(true);
+      try {
+        const data = await adminApi.getOverview(period);
+        setOverviewData(data);
+      } catch (err: any) {
+        if (!handleAuthError(err)) {
+          setToast(err?.message || 'Impossible de charger la vue d’ensemble.');
+        }
+      } finally {
+        setIsOverviewLoading(false);
+      }
+    },
+    [handleAuthError]
+  );
+
+  const fetchMerchants = useCallback(async () => {
+    setIsMerchantsLoading(true);
+    try {
+      const res = await adminApi.getMerchants();
+      setMerchants(res.items || []);
+      setSelectedMerchantId((prev) => {
+        if (prev && res.items?.some((item) => item.id === prev)) return prev;
+        return res.items && res.items.length > 0 ? res.items[0].id : null;
+      });
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de charger la liste des marchands.');
+      }
+    } finally {
+      setIsMerchantsLoading(false);
+    }
+  }, [handleAuthError]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('kolix_admin_token');
+    if (!token || token === 'kolix_admin_session_active') {
+      localStorage.removeItem('kolix_admin_token');
+      navigate('/admin/login');
+      return;
+    }
+    fetchMerchants();
+  }, [fetchMerchants, navigate]);
+
+  useEffect(() => {
+    const token = localStorage.getItem('kolix_admin_token');
+    if (!token || token === 'kolix_admin_session_active') return;
+    fetchOverview(overviewPeriod);
+  }, [fetchOverview, overviewPeriod]);
 
   const formatNow = () => {
     const d = new Date();
@@ -47,10 +121,23 @@ export const KolixAdminPage: React.FC = () => {
     return `${d.getDate()} ${months[d.getMonth()]} · ${h}:${m}`;
   };
 
+  const getAdminName = () => {
+    try {
+      const raw = localStorage.getItem('kolix_admin_user');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed?.name) return parsed.name;
+      }
+    } catch {
+      // ignore
+    }
+    return 'Souleymane S.';
+  };
+
   const addLog = (what: string) => {
     const newEntry: ActivityLogItem = {
       when: formatNow(),
-      who: 'Souleymane S.',
+      who: getAdminName(),
       what,
     };
     setLogs((prev) => [newEntry, ...prev]);
@@ -61,44 +148,129 @@ export const KolixAdminPage: React.FC = () => {
   const handleOverviewNavigate = (section: AdminSection, filter?: string) => {
     setCurrentSection(section);
     if (filter) setFilterChip(filter);
+    if (section === 'merchants') {
+      fetchMerchants();
+    }
   };
 
   // Section 2: Merchants Actions
-  const handleChangePlan = (id: string, plan: PlanType) => {
+  const handleChangePlan = async (id: string, plan: PlanType) => {
     const m = merchants.find((x) => x.id === id);
     if (!m) return;
-    setMerchants((prev) => prev.map((x) => (x.id === id ? { ...x, plan } : x)));
-    addLog(`a passé ${m.shop} au plan ${plan}`);
+    try {
+      await adminApi.updateMerchantPlan(id, plan);
+      setMerchants((prev) =>
+        prev.map((x) =>
+          x.id === id
+            ? { ...x, plan, status: x.status === 'Essai' || x.status === 'Impayé' ? 'Actif' : x.status }
+            : x
+        )
+      );
+      addLog(`a passé ${m.shop} au plan ${plan}`);
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors du changement de plan.');
+      }
+    }
   };
 
-  const handleExtendTrial = (id: string) => {
+  const handleExtendTrial = async (id: string) => {
     const m = merchants.find((x) => x.id === id);
     if (!m) return;
-    addLog(`a prolongé l’essai de ${m.shop} de 7 jours`);
+    try {
+      await adminApi.extendMerchantTrial(id);
+      setMerchants((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, status: 'Essai' } : x))
+      );
+      addLog(`a prolongé l’essai de ${m.shop} de 7 jours`);
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors de la prolongation de l’essai.');
+      }
+    }
   };
 
-  const handleToggleSuspend = (id: string) => {
+  const handleToggleSuspend = async (id: string) => {
     const m = merchants.find((x) => x.id === id);
     if (!m) return;
-    const willSuspend = m.status !== 'Suspendu';
-    setMerchants((prev) =>
-      prev.map((x) =>
-        x.id === id ? { ...x, status: willSuspend ? 'Suspendu' : 'Actif' } : x
-      )
-    );
-    addLog(`${willSuspend ? 'a suspendu' : 'a réactivé'} ${m.shop}`);
+    try {
+      const res = await adminApi.toggleMerchantSuspend(id);
+      const nextStatus = res.merchant_status;
+      setMerchants((prev) =>
+        prev.map((x) => (x.id === id ? { ...x, status: nextStatus } : x))
+      );
+      addLog(`${nextStatus === 'Suspendu' ? 'a suspendu' : 'a réactivé'} ${m.shop}`);
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors de la mise à jour du statut.');
+      }
+    }
   };
 
-  const handleDeleteMerchant = (id: string) => {
+  const handleDeleteMerchant = async (id: string) => {
     const m = merchants.find((x) => x.id === id);
     if (!m) return;
-    setMerchants((prev) => prev.filter((x) => x.id !== id));
-    setSelectedMerchantId(null);
-    addLog(`a supprimé définitivement le compte ${m.shop}`);
+    try {
+      await adminApi.deleteMerchant(id);
+      setMerchants((prev) => prev.filter((x) => x.id !== id));
+      setSelectedMerchantId(null);
+      addLog(`a supprimé définitivement le compte ${m.shop}`);
+      fetchOverview(overviewPeriod);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors de la suppression du compte.');
+      }
+    }
   };
 
   const handleExportCsv = () => {
-    setToast('Export CSV des marchands prêt.');
+    if (merchants.length === 0) {
+      setToast('Aucun marchand à exporter.');
+      return;
+    }
+    const headers = [
+      'Boutique',
+      'Domaine',
+      'Propriétaire',
+      'Téléphone',
+      'Pays',
+      'Plan',
+      'Statut',
+      'Inscription',
+      'Commandes (30 j)',
+      'Boutiques',
+      'Partenaire référent',
+    ];
+    const escapeCell = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`;
+    const rows = merchants.map((m) =>
+      [
+        m.shop,
+        m.domain,
+        m.owner,
+        m.phone,
+        m.country,
+        m.plan,
+        m.status,
+        m.since,
+        m.orders,
+        m.shops,
+        m.ref,
+      ]
+        .map(escapeCell)
+        .join(';')
+    );
+    const csvContent = '\uFEFF' + [headers.map(escapeCell).join(';'), ...rows].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kolix-marchands-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast('Export CSV des marchands téléchargé.');
   };
 
   // Section 3: Partners Actions
@@ -119,7 +291,7 @@ export const KolixAdminPage: React.FC = () => {
     addLog(`a créé le lien partenaire de ${name} (${cat})`);
   };
 
-  // Section 4: Withdrawals Actions
+  // Section 4: Withdrawals Actions (laissé tel quel pour le moment)
   const handleApproveWithdrawal = (id: string) => {
     const w = withdrawals.find((x) => x.id === id);
     if (!w) return;
@@ -140,13 +312,14 @@ export const KolixAdminPage: React.FC = () => {
 
   const handleLogout = () => {
     localStorage.removeItem('kolix_admin_token');
+    localStorage.removeItem('kolix_admin_user');
     navigate('/admin/login');
   };
 
   const pendingWithdrawalsCount = withdrawals.filter((w) => w.status === 'En attente').length;
-  const unpaidCount = merchants.filter((m) => m.status === 'Impayé').length;
-  const trialEndingCount = merchants.filter((m) => m.status === 'Essai').length;
-  const suspendedCount = merchants.filter((m) => m.status === 'Suspendu').length;
+  const unpaidCount = overviewData?.todo?.unpaid_count ?? merchants.filter((m) => m.status === 'Impayé').length;
+  const trialEndingCount = overviewData?.todo?.trial_ending_count ?? merchants.filter((m) => m.status === 'Essai').length;
+  const suspendedCount = overviewData?.todo?.suspended_count ?? merchants.filter((m) => m.status === 'Suspendu').length;
 
   return (
     <div className="min-h-screen bg-[#F7F5FE] text-[#16131F] flex flex-col md:flex-row font-sans">
@@ -155,7 +328,12 @@ export const KolixAdminPage: React.FC = () => {
         currentSection={currentSection}
         onSelectSection={(sec) => {
           setCurrentSection(sec);
-          if (sec === 'merchants') setFilterChip('all');
+          if (sec === 'merchants') {
+            setFilterChip('all');
+            fetchMerchants();
+          } else if (sec === 'overview') {
+            fetchOverview(overviewPeriod);
+          }
         }}
         pendingCount={pendingWithdrawalsCount}
         mobileOpen={mobileSidebarOpen}
@@ -191,29 +369,47 @@ export const KolixAdminPage: React.FC = () => {
 
           {/* Dynamic Section Rendering */}
           {currentSection === 'overview' && (
-            <OverviewSection
-              onNavigate={handleOverviewNavigate}
-              pendingWithdrawalsCount={pendingWithdrawalsCount}
-              unpaidCount={unpaidCount}
-              trialEndingCount={trialEndingCount}
-              suspendedCount={suspendedCount}
-            />
+            isOverviewLoading && !overviewData ? (
+              <div className="bg-white rounded-3xl border border-[#ECE8F9] p-12 flex flex-col items-center justify-center gap-3 text-[#5E5A70]">
+                <Loader2 className="w-7 h-7 animate-spin text-[#6C4CF1]" />
+                <span className="text-sm font-semibold">Chargement de la vue d’ensemble...</span>
+              </div>
+            ) : (
+              <OverviewSection
+                onNavigate={handleOverviewNavigate}
+                overview={overviewData}
+                period={overviewPeriod}
+                onPeriodChange={setOverviewPeriod}
+                isLoading={isOverviewLoading}
+                pendingWithdrawalsCount={pendingWithdrawalsCount}
+                unpaidCount={unpaidCount}
+                trialEndingCount={trialEndingCount}
+                suspendedCount={suspendedCount}
+              />
+            )
           )}
 
           {currentSection === 'merchants' && (
-            <MerchantsSection
-              merchants={merchants}
-              selectedId={selectedMerchantId}
-              onSelectMerchant={setSelectedMerchantId}
-              onChangePlan={handleChangePlan}
-              onExtendTrial={handleExtendTrial}
-              onToggleSuspend={handleToggleSuspend}
-              onDeleteMerchant={handleDeleteMerchant}
-              onExportCsv={handleExportCsv}
-              filterChip={filterChip}
-              onFilterChange={setFilterChip}
-              searchQuery={searchQuery}
-            />
+            isMerchantsLoading && merchants.length === 0 ? (
+              <div className="bg-white rounded-3xl border border-[#ECE8F9] p-12 flex flex-col items-center justify-center gap-3 text-[#5E5A70]">
+                <Loader2 className="w-7 h-7 animate-spin text-[#6C4CF1]" />
+                <span className="text-sm font-semibold">Chargement des marchands...</span>
+              </div>
+            ) : (
+              <MerchantsSection
+                merchants={merchants}
+                selectedId={selectedMerchantId}
+                onSelectMerchant={setSelectedMerchantId}
+                onChangePlan={handleChangePlan}
+                onExtendTrial={handleExtendTrial}
+                onToggleSuspend={handleToggleSuspend}
+                onDeleteMerchant={handleDeleteMerchant}
+                onExportCsv={handleExportCsv}
+                filterChip={filterChip}
+                onFilterChange={setFilterChip}
+                searchQuery={searchQuery}
+              />
+            )
           )}
 
           {currentSection === 'partners' && (
@@ -238,4 +434,3 @@ export const KolixAdminPage: React.FC = () => {
     </div>
   );
 };
-

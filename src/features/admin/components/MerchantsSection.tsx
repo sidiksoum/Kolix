@@ -88,7 +88,7 @@ export const MerchantsSection: React.FC<MerchantsSectionProps> = ({
         <div>
           <h1 className="text-3xl font-extrabold text-[#16131F] tracking-tight">Marchands</h1>
           <p className="text-sm text-[#5E5A70] mt-1 font-medium">
-            {filtered.length} comptes affichés · 1 248 au total
+            {filtered.length} comptes affichés · {merchants.length} au total
           </p>
         </div>
 
@@ -294,18 +294,12 @@ export const MerchantsSection: React.FC<MerchantsSectionProps> = ({
             </label>
 
             {/* Action Buttons */}
-            <div className="grid grid-cols-2 gap-2">
+            <div>
               <button
                 onClick={() => onExtendTrial(selectedMerchant.id)}
-                className="py-2.5 px-2 bg-[#F4F1FE] hover:bg-[#E9E3FD] text-[#3F25A8] rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
+                className="w-full py-2.5 px-3 bg-[#F4F1FE] hover:bg-[#E9E3FD] text-[#3F25A8] rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
               >
                 Prolonger l’essai (+7 j)
-              </button>
-              <button
-                onClick={() => window.open(`https://${selectedMerchant.domain}`, '_blank')}
-                className="py-2.5 px-2 bg-[#F4F1FE] hover:bg-[#E9E3FD] text-[#3F25A8] rounded-xl text-xs font-bold transition-colors cursor-pointer text-center"
-              >
-                Voir son espace
               </button>
             </div>
 
