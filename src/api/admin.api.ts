@@ -42,6 +42,28 @@ export interface AdminMerchantsResponse {
   total: number;
 }
 
+export interface PartnerAccessMerchantItem {
+  id: string;
+  shop: string;
+  domain: string;
+  owner: string;
+  email: string;
+  phone: string;
+  country: string;
+  plan: PlanType;
+  status: string;
+  partner_access: boolean;
+  affiliate_code: string | null;
+  referrals_count: number;
+  total_earned: number;
+}
+
+export interface AdminPartnersResponse {
+  items: PartnerAccessMerchantItem[];
+  total: number;
+  granted_count: number;
+}
+
 export interface AdminLoginResponse {
   access_token: string;
   token_type: string;
@@ -128,6 +150,39 @@ export const adminApi = {
       `/api/v1/admin/merchants/${merchantId}`,
       {
         method: 'DELETE',
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  getPartnerMerchants: async (): Promise<AdminPartnersResponse> => {
+    return apiClient.get<AdminPartnersResponse>('/api/v1/admin/partners', undefined, {
+      skipAuth: true,
+      headers: getAdminAuthHeaders(),
+    });
+  },
+
+  grantPartnerAccess: async (
+    merchantId: string
+  ): Promise<{ status: string; partner_access: boolean; affiliate_code: string }> => {
+    return apiClient.post<{ status: string; partner_access: boolean; affiliate_code: string }>(
+      `/api/v1/admin/partners/${merchantId}/grant`,
+      {},
+      {
+        skipAuth: true,
+        headers: getAdminAuthHeaders(),
+      }
+    );
+  },
+
+  revokePartnerAccess: async (
+    merchantId: string
+  ): Promise<{ status: string; partner_access: boolean }> => {
+    return apiClient.post<{ status: string; partner_access: boolean }>(
+      `/api/v1/admin/partners/${merchantId}/revoke`,
+      {},
+      {
         skipAuth: true,
         headers: getAdminAuthHeaders(),
       }

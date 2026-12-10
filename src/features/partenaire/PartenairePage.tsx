@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { 
   Copy, 
   Check, 
@@ -198,6 +199,28 @@ export const PartenairePage: React.FC = () => {
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-3">
         <div className="w-10 h-10 border-4 border-[#6C4CF1] border-t-transparent rounded-full animate-spin" />
         <span className="text-sm font-semibold text-[#5E5A70]">Chargement de votre espace Partenaire...</span>
+      </div>
+    );
+  }
+
+  if (!summary || summary.is_locked !== false) {
+    return (
+      <div className="max-w-xl mx-auto my-12 bg-white rounded-3xl border border-[#ECE8F9] p-8 text-center shadow-sm flex flex-col items-center gap-4 animate-in fade-in duration-300">
+        <div className="w-14 h-14 rounded-2xl bg-[#F4F1FE] text-[#6C4CF1] flex items-center justify-center">
+          <Lock className="w-7 h-7" />
+        </div>
+        <h1 className="text-2xl font-extrabold text-[#16131F]">Accès Partenaire restreint</h1>
+        <p className="text-sm text-[#5E5A70] leading-relaxed">
+          {summary?.lock_reason ||
+            'Par défaut, l’accès au programme Partenaire est désactivé. Demandez à l’administration Kolix de vous attribuer l’accès.'}
+        </p>
+        <Link
+          to="/dashboard"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-[#6C4CF1] hover:bg-[#5638D6] text-white text-sm font-bold transition-colors no-underline"
+        >
+          Retour à l’accueil
+          <ArrowRight className="w-4 h-4" />
+        </Link>
       </div>
     );
   }

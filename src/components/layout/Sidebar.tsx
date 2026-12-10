@@ -27,6 +27,7 @@ import { productsApi } from '../../api/products.api';
 import { affiliatesApi } from '../../api/affiliates.api';
 import { usersApi } from '../../api/users.api';
 import { cn } from '../../utils/cn';
+import { toast } from 'sonner';
 
 export interface NavItemDef {
   label: string;
@@ -65,6 +66,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
 
   const [productsCount, setProductsCount] = useState<number>(0);
   const [partnersCount, setPartnersCount] = useState<number>(0);
+  const [partnerLocked, setPartnerLocked] = useState<boolean>(true);
   const [usersCount, setUsersCount] = useState<number>(1);
 
   // Récupération asynchrone des compteurs pour Partenaire, Utilisateurs et Produits (synchronisée sur le compte actif)
@@ -72,6 +74,7 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
     let isMounted = true;
     setProductsCount(0);
     setPartnersCount(0);
+    setPartnerLocked(true);
     setUsersCount(1);
 
     if (!user?.id || user.id === 'usr_01') return;
@@ -85,6 +88,9 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
 
       if (affRes.status === 'fulfilled' && affRes.value) {
         setPartnersCount(affRes.value.referrals ? affRes.value.referrals.length : 0);
+        setPartnerLocked(affRes.value.is_locked !== false);
+      } else {
+        setPartnerLocked(true);
       }
 
       if (userRes.status === 'fulfilled' && Array.isArray(userRes.value)) {
@@ -140,11 +146,17 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
       { label: 'Client', path: '/clients', icon: Users },
       { label: 'WhatsApp Marketing', path: '/whatsapp', icon: MessageSquare, badge: 'PRO', badgeColor: 'pro' },
       { label: 'Analytics', path: '/analytics', icon: BarChart2 },
-      { label: 'Partenaire', path: '/partenaires', icon: Gift, badge: String(partnersCount) },
+      {
+        label: 'Partenaire',
+        path: '/partenaires',
+        icon: Gift,
+        badge: partnerLocked ? undefined : String(partnersCount),
+        locked: partnerLocked,
+      },
       { label: 'Utilisateurs', path: '/utilisateurs', icon: UserCheck, badge: String(usersCount) },
       { label: 'Paramètres', path: '/parametres', icon: Settings },
     ];
-  }, [orders, kpis, productsCount, inventory, stores.length, partnersCount, usersCount]);
+  }, [orders, kpis, productsCount, inventory, stores.length, partnersCount, partnerLocked, usersCount]);
 
   // Filtrer les menus selon les permissions accordées par le propriétaire
   const visibleNavItems = isOwner
@@ -203,12 +215,22 @@ export const Sidebar: React.FC<{ isOpen?: boolean; onClose?: () => void }> = ({ 
             <NavLink
               key={n.path}
               to={n.path}
-              onClick={onClose}
+              onClick={(e) => {
+                if (n.locked) {
+                  e.preventDefault();
+                  toast.info('L’accès au programme Partenaire n’est pas encore attribué à votre compte.');
+                  return;
+                }
+                onClose?.();
+              }}
+              aria-disabled={n.locked ? true : undefined}
               className={cn(
                 'flex items-center gap-3 px-3.5 py-2.5 rounded-2xl no-underline transition-all duration-150',
-                isActive
-                  ? 'bg-white/20 text-white font-extrabold shadow-sm'
-                  : 'text-white/85 hover:text-white hover:bg-white/10 font-semibold'
+                n.locked
+                  ? 'opacity-45 text-white/55 hover:bg-white/5 hover:text-white/60 cursor-not-allowed font-semibold'
+                  : isActive
+                    ? 'bg-white/20 text-white font-extrabold shadow-sm'
+                    : 'text-white/85 hover:text-white hover:bg-white/10 font-semibold'
               )}
             >
               <Icon className="w-[18px] h-[18px] shrink-0" />

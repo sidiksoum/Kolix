@@ -13,16 +13,15 @@ import {
   adminApi,
   type AdminOverviewResponse,
   type OverviewPeriod,
+  type PartnerAccessMerchantItem,
 } from '../../api/admin.api';
 import {
   AdminSection,
   PlanType,
   INITIAL_WITHDRAWALS,
-  INITIAL_PARTNERS,
   INITIAL_LOG,
   MerchantAdminItem,
   WithdrawalAdminItem,
-  PartnerAdminItem,
   ActivityLogItem,
 } from './types';
 
@@ -43,11 +42,11 @@ export const KolixAdminPage: React.FC = () => {
   const [selectedMerchantId, setSelectedMerchantId] = useState<string | null>(null);
 
   const [withdrawals, setWithdrawals] = useState<WithdrawalAdminItem[]>(INITIAL_WITHDRAWALS);
-  const [partners, setPartners] = useState<PartnerAdminItem[]>(INITIAL_PARTNERS);
+  const [partnerMerchants, setPartnerMerchants] = useState<PartnerAccessMerchantItem[]>([]);
+  const [isPartnersLoading, setIsPartnersLoading] = useState<boolean>(true);
   const [logs, setLogs] = useState<ActivityLogItem[]>(INITIAL_LOG);
 
   const [toast, setToast] = useState<string | null>(null);
-  const [generatedLink, setGeneratedLink] = useState<{ link: string; code: string } | null>(null);
 
   const handleAuthError = useCallback(
     (err: any) => {
@@ -97,6 +96,20 @@ export const KolixAdminPage: React.FC = () => {
     }
   }, [handleAuthError]);
 
+  const fetchPartnerMerchants = useCallback(async () => {
+    setIsPartnersLoading(true);
+    try {
+      const res = await adminApi.getPartnerMerchants();
+      setPartnerMerchants(res.items || []);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Impossible de charger les accès partenaires.');
+      }
+    } finally {
+      setIsPartnersLoading(false);
+    }
+  }, [handleAuthError]);
+
   useEffect(() => {
     const token = localStorage.getItem('kolix_admin_token');
     if (!token || token === 'kolix_admin_session_active') {
@@ -105,7 +118,8 @@ export const KolixAdminPage: React.FC = () => {
       return;
     }
     fetchMerchants();
-  }, [fetchMerchants, navigate]);
+    fetchPartnerMerchants();
+  }, [fetchMerchants, fetchPartnerMerchants, navigate]);
 
   useEffect(() => {
     const token = localStorage.getItem('kolix_admin_token');
@@ -273,22 +287,39 @@ export const KolixAdminPage: React.FC = () => {
     setToast('Export CSV des marchands téléchargé.');
   };
 
-  // Section 3: Partners Actions
-  const handleGeneratePartnerLink = (name: string, cat: string) => {
-    const slug = name
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]/g, '');
-    const code = slug.slice(0, 6).toUpperCase() + '10';
-    const link = `kolix.app/r/${slug}`;
+  // Section 3: Partners Access Actions
+  const handleGrantPartnerAccess = async (merchantId: string) => {
+    const m = partnerMerchants.find((x) => x.id === merchantId);
+    try {
+      const res = await adminApi.grantPartnerAccess(merchantId);
+      setPartnerMerchants((prev) =>
+        prev.map((x) =>
+          x.id === merchantId
+            ? { ...x, partner_access: true, affiliate_code: res.affiliate_code || x.affiliate_code }
+            : x
+        )
+      );
+      addLog(`a attribué l’accès Partenaire à ${m?.shop || 'ce marchand'}`);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors de l’attribution de l’accès Partenaire.');
+      }
+    }
+  };
 
-    setPartners((prev) => [
-      ...prev,
-      { name, cat, code, signups: 0, subs: 0, due: 0 },
-    ]);
-    setGeneratedLink({ link, code });
-    addLog(`a créé le lien partenaire de ${name} (${cat})`);
+  const handleRevokePartnerAccess = async (merchantId: string) => {
+    const m = partnerMerchants.find((x) => x.id === merchantId);
+    try {
+      await adminApi.revokePartnerAccess(merchantId);
+      setPartnerMerchants((prev) =>
+        prev.map((x) => (x.id === merchantId ? { ...x, partner_access: false } : x))
+      );
+      addLog(`a révoqué l’accès Partenaire de ${m?.shop || 'ce marchand'}`);
+    } catch (err: any) {
+      if (!handleAuthError(err)) {
+        setToast(err?.message || 'Erreur lors de la révocation de l’accès Partenaire.');
+      }
+    }
   };
 
   // Section 4: Withdrawals Actions (laissé tel quel pour le moment)
@@ -333,6 +364,8 @@ export const KolixAdminPage: React.FC = () => {
             fetchMerchants();
           } else if (sec === 'overview') {
             fetchOverview(overviewPeriod);
+          } else if (sec === 'partners') {
+            fetchPartnerMerchants();
           }
         }}
         pendingCount={pendingWithdrawalsCount}
@@ -414,9 +447,11 @@ export const KolixAdminPage: React.FC = () => {
 
           {currentSection === 'partners' && (
             <PartnersSection
-              partners={partners}
-              onGenerateLink={handleGeneratePartnerLink}
-              generatedLink={generatedLink}
+              partnerMerchants={partnerMerchants}
+              onGrantAccess={handleGrantPartnerAccess}
+              onRevokeAccess={handleRevokePartnerAccess}
+              isLoading={isPartnersLoading}
+              globalSearchQuery={searchQuery}
             />
           )}
 
