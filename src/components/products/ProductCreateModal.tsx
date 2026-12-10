@@ -71,26 +71,26 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
   const [storyText, setStoryText] = useState('');
 
   // Packs / Offers State
-  const [offer1Label, setOffer1Label] = useState('1 unité');
+  const [offer1Label, setOffer1Label] = useState('');
   const [offer1Price, setOffer1Price] = useState('');
   
   const [hasOffer2, setHasOffer2] = useState(false);
-  const [offer2Label, setOffer2Label] = useState('Pack 2 unités');
+  const [offer2Label, setOffer2Label] = useState('');
   const [offer2Price, setOffer2Price] = useState('');
   const [offer2Best, setOffer2Best] = useState(true);
 
   const [hasOffer3, setHasOffer3] = useState(false);
-  const [offer3Label, setOffer3Label] = useState('Pack 3 unités');
+  const [offer3Label, setOffer3Label] = useState('');
   const [offer3Price, setOffer3Price] = useState('');
 
   // Benefits State
-  const [b1Icon, setB1Icon] = useState('⚡');
+  const [b1Icon, setB1Icon] = useState('');
   const [b1Title, setB1Title] = useState('');
   const [b1Desc, setB1Desc] = useState('');
-  const [b2Icon, setB2Icon] = useState('🥭');
+  const [b2Icon, setB2Icon] = useState('');
   const [b2Title, setB2Title] = useState('');
   const [b2Desc, setB2Desc] = useState('');
-  const [b3Icon, setB3Icon] = useState('🛡️');
+  const [b3Icon, setB3Icon] = useState('');
   const [b3Title, setB3Title] = useState('');
   const [b3Desc, setB3Desc] = useState('');
 
@@ -107,20 +107,20 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
 
   // Reviews State
   const [reviewsEnabled, setReviewsEnabled] = useState(true);
-  const [rev1Author, setRev1Author] = useState('Mariam K.');
-  const [rev1Loc, setRev1Loc] = useState('Cocody');
+  const [rev1Author, setRev1Author] = useState('');
+  const [rev1Loc, setRev1Loc] = useState('');
   const [rev1Rating, setRev1Rating] = useState(5);
-  const [rev1Comment, setRev1Comment] = useState('« J’ai pris le pack de deux, un pour moi et un pour ma sœur. Très satisfaite du produit et de la livraison rapide. »');
+  const [rev1Comment, setRev1Comment] = useState('');
 
-  const [rev2Author, setRev2Author] = useState('Yao F.');
-  const [rev2Loc, setRev2Loc] = useState('Bouaké');
+  const [rev2Author, setRev2Author] = useState('');
+  const [rev2Loc, setRev2Loc] = useState('');
   const [rev2Rating, setRev2Rating] = useState(5);
-  const [rev2Comment, setRev2Comment] = useState('« Livré en 48 h à Bouaké. Le livreur a attendu que je teste avant de payer. Très sérieux. »');
+  const [rev2Comment, setRev2Comment] = useState('');
 
-  const [rev3Author, setRev3Author] = useState('Christelle A.');
-  const [rev3Loc, setRev3Loc] = useState('Yopougon');
+  const [rev3Author, setRev3Author] = useState('');
+  const [rev3Loc, setRev3Loc] = useState('');
   const [rev3Rating, setRev3Rating] = useState(4);
-  const [rev3Comment, setRev3Comment] = useState('« Petit mais très costaud, il fonctionne parfaitement. La batterie tient presque une semaine. »');
+  const [rev3Comment, setRev3Comment] = useState('');
 
   // Populate form if editing an existing product, or reset for a new product
   useEffect(() => {
@@ -131,59 +131,59 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
       setType(productToEdit.type || 'Simple');
       setPrice(productToEdit.price ? String(productToEdit.price) : '');
       setPriceOld(productToEdit.priceOld ? String(productToEdit.priceOld) : '');
-      setStockQuantity(productToEdit.stockQuantity ? String(productToEdit.stockQuantity) : '0');
-      setStockMain(productToEdit.stockMain || 'Entrepôt Abidjan');
+      setStockQuantity(productToEdit.stockQuantity !== undefined ? String(productToEdit.stockQuantity) : '');
+      setStockMain(productToEdit.stockMain || '');
       setHasCountdown(productToEdit.hasCountdown ?? productToEdit.fiche_produit?.countdownEnabled ?? true);
       setUploadedImages(productToEdit.images || []);
 
       const fp = productToEdit.fiche_produit;
-      setHeadline(fp?.headline || productToEdit.name || '');
+      setHeadline(fp?.headline || '');
       setLeadSubtitle(fp?.leadSubtitle || productToEdit.description || '');
-      setStockUrgency(fp?.stockUrgency ? String(fp.stockUrgency) : '14');
+      setStockUrgency(fp?.stockUrgency ? String(fp.stockUrgency) : '');
       setStoryTitle(fp?.storyTitle || '');
-      setStoryText(fp?.storyText || productToEdit.description || '');
+      setStoryText(fp?.storyText || '');
 
       // Offers
       const offers = fp?.offers || [];
       if (offers.length > 0) {
-        setOffer1Label(offers[0]?.label || '1 unité');
-        setOffer1Price(offers[0]?.price ? String(offers[0].price) : String(productToEdit.price));
+        setOffer1Label(offers[0]?.label || '');
+        setOffer1Price(offers[0]?.price ? String(offers[0].price) : '');
       } else {
-        setOffer1Label('1 unité');
-        setOffer1Price(productToEdit.price ? String(productToEdit.price) : '');
+        setOffer1Label('');
+        setOffer1Price('');
       }
 
       if (offers.length > 1) {
         setHasOffer2(true);
-        setOffer2Label(offers[1]?.label || 'Pack 2 unités');
+        setOffer2Label(offers[1]?.label || '');
         setOffer2Price(offers[1]?.price ? String(offers[1].price) : '');
         setOffer2Best(offers[1]?.best ?? true);
       } else {
         setHasOffer2(false);
-        setOffer2Label('Pack 2 unités');
+        setOffer2Label('');
         setOffer2Price('');
         setOffer2Best(true);
       }
 
       if (offers.length > 2) {
         setHasOffer3(true);
-        setOffer3Label(offers[2]?.label || 'Pack 3 unités');
+        setOffer3Label(offers[2]?.label || '');
         setOffer3Price(offers[2]?.price ? String(offers[2].price) : '');
       } else {
         setHasOffer3(false);
-        setOffer3Label('Pack 3 unités');
+        setOffer3Label('');
         setOffer3Price('');
       }
 
       // Benefits
       const b = fp?.benefits || [];
-      setB1Icon(b[0]?.icon || '⚡');
+      setB1Icon(b[0]?.icon || '');
       setB1Title(b[0]?.title || '');
       setB1Desc(b[0]?.description || '');
-      setB2Icon(b[1]?.icon || '🥭');
+      setB2Icon(b[1]?.icon || '');
       setB2Title(b[1]?.title || '');
       setB2Desc(b[1]?.description || '');
-      setB3Icon(b[2]?.icon || '🛡️');
+      setB3Icon(b[2]?.icon || '');
       setB3Title(b[2]?.title || '');
       setB3Desc(b[2]?.description || '');
 
@@ -203,56 +203,55 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
       // Reviews
       setReviewsEnabled(fp?.reviewsEnabled ?? true);
       const revs = fp?.reviews || [];
-      if (revs.length > 0) {
-        setRev1Author(revs[0]?.author || 'Mariam K.');
-        setRev1Loc(revs[0]?.location || 'Cocody');
-        setRev1Rating(revs[0]?.rating || 5);
-        setRev1Comment(revs[0]?.comment || '');
-      }
-      if (revs.length > 1) {
-        setRev2Author(revs[1]?.author || 'Yao F.');
-        setRev2Loc(revs[1]?.location || 'Bouaké');
-        setRev2Rating(revs[1]?.rating || 5);
-        setRev2Comment(revs[1]?.comment || '');
-      }
-      if (revs.length > 2) {
-        setRev3Author(revs[2]?.author || 'Christelle A.');
-        setRev3Loc(revs[2]?.location || 'Yopougon');
-        setRev3Rating(revs[2]?.rating || 4);
-        setRev3Comment(revs[2]?.comment || '');
-      }
+      setRev1Author(revs[0]?.author || '');
+      setRev1Loc(revs[0]?.location || '');
+      setRev1Rating(revs[0]?.rating || 5);
+      setRev1Comment(revs[0]?.comment || '');
+
+      setRev2Author(revs[1]?.author || '');
+      setRev2Loc(revs[1]?.location || '');
+      setRev2Rating(revs[1]?.rating || 5);
+      setRev2Comment(revs[1]?.comment || '');
+
+      setRev3Author(revs[2]?.author || '');
+      setRev3Loc(revs[2]?.location || '');
+      setRev3Rating(revs[2]?.rating || 4);
+      setRev3Comment(revs[2]?.comment || '');
     } else if (!productToEdit && isOpen) {
-      // Create mode: reset
+      // Create mode: tous les champs facultatifs démarrent vides
+      setModalActiveTab('base');
+      setSelectedShopId(defaultShopId || activeStore?.id || stores[0]?.id || '');
       setName('');
       setCategory('Électronique & Maison');
       setType('Simple');
       setPrice('');
       setPriceOld('');
       setStockQuantity('');
-      setStockMain('Entrepôt Abidjan');
+      setStockMain('');
       setHasCountdown(true);
       setUploadedImages([]);
+      setExternalUrl('');
       setHeadline('');
       setLeadSubtitle('');
-      setStockUrgency('14');
+      setStockUrgency('');
       setStoryTitle('');
       setStoryText('');
-      setOffer1Label('1 unité');
+      setOffer1Label('');
       setOffer1Price('');
       setHasOffer2(false);
-      setOffer2Label('Pack 2 unités');
+      setOffer2Label('');
       setOffer2Price('');
       setOffer2Best(true);
       setHasOffer3(false);
-      setOffer3Label('Pack 3 unités');
+      setOffer3Label('');
       setOffer3Price('');
-      setB1Icon('⚡');
+      setB1Icon('');
       setB1Title('');
       setB1Desc('');
-      setB2Icon('🥭');
+      setB2Icon('');
       setB2Title('');
       setB2Desc('');
-      setB3Icon('🛡️');
+      setB3Icon('');
       setB3Title('');
       setB3Desc('');
       setSpecCapacity('');
@@ -263,6 +262,18 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
       setFaq2Q('');
       setFaq2A('');
       setReviewsEnabled(true);
+      setRev1Author('');
+      setRev1Loc('');
+      setRev1Rating(5);
+      setRev1Comment('');
+      setRev2Author('');
+      setRev2Loc('');
+      setRev2Rating(5);
+      setRev2Comment('');
+      setRev3Author('');
+      setRev3Loc('');
+      setRev3Rating(4);
+      setRev3Comment('');
     }
   }, [productToEdit, isOpen, defaultShopId, activeStore?.id]);
 
@@ -337,40 +348,41 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
     try {
       const basePriceNum = parseInt(price, 10) || 0;
 
-      // Build offers array according to user configuration
-      const offersList: FicheProduitOffer[] = [
-        {
+      // Build offers array strictly from what user filled
+      const offersList: FicheProduitOffer[] = [];
+      if (offer1Label.trim() || offer1Price.trim() || hasOffer2 || hasOffer3) {
+        offersList.push({
           qty: 1,
           label: offer1Label.trim() || '1 unité',
           price: parseInt(offer1Price, 10) || basePriceNum
-        }
-      ];
+        });
+      }
 
-      if (hasOffer2) {
+      if (hasOffer2 && (offer2Label.trim() || offer2Price.trim())) {
         offersList.push({
           qty: 2,
-          label: offer2Label.trim() || 'Pack Duo (2 unités)',
+          label: offer2Label.trim() || 'Pack 2 unités',
           price: parseInt(offer2Price, 10) || Math.round(basePriceNum * 1.8),
           best: offer2Best
         });
       }
 
-      if (hasOffer3) {
+      if (hasOffer3 && (offer3Label.trim() || offer3Price.trim())) {
         offersList.push({
           qty: 3,
-          label: offer3Label.trim() || 'Pack Famille (3 unités)',
+          label: offer3Label.trim() || 'Pack 3 unités',
           price: parseInt(offer3Price, 10) || Math.round(basePriceNum * 2.5),
           best: false
         });
       }
 
-      // Build reviews list
+      // Build reviews list strictly from user-entered reviews
       const reviewsList: FicheProduitReview[] = [];
       if (reviewsEnabled) {
         if (rev1Comment.trim()) {
           reviewsList.push({
-            author: rev1Author.trim() || 'Client vérifié',
-            location: rev1Loc.trim() || 'Abidjan',
+            author: rev1Author.trim(),
+            location: rev1Loc.trim(),
             rating: rev1Rating,
             comment: rev1Comment.trim(),
             verified: true
@@ -378,8 +390,8 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
         }
         if (rev2Comment.trim()) {
           reviewsList.push({
-            author: rev2Author.trim() || 'Client vérifié',
-            location: rev2Loc.trim() || 'Bouaké',
+            author: rev2Author.trim(),
+            location: rev2Loc.trim(),
             rating: rev2Rating,
             comment: rev2Comment.trim(),
             verified: true
@@ -387,8 +399,8 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
         }
         if (rev3Comment.trim()) {
           reviewsList.push({
-            author: rev3Author.trim() || 'Client vérifié',
-            location: rev3Loc.trim() || 'Yopougon',
+            author: rev3Author.trim(),
+            location: rev3Loc.trim(),
             rating: rev3Rating,
             comment: rev3Comment.trim(),
             verified: true
@@ -397,23 +409,23 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
       }
 
       const ficheProduitData: FicheProduitData = {
-        headline: headline.trim() || name.trim(),
-        leadSubtitle: leadSubtitle.trim(),
-        stockUrgency: parseInt(stockUrgency, 10) || 14,
+        headline: headline.trim() || undefined,
+        leadSubtitle: leadSubtitle.trim() || undefined,
+        stockUrgency: stockUrgency.trim() ? parseInt(stockUrgency, 10) : undefined,
         countdownEnabled: hasCountdown,
         storyTitle: storyTitle.trim() || undefined,
         storyText: storyText.trim() || undefined,
-        offers: offersList,
+        offers: offersList.length > 0 ? offersList : undefined,
         benefits: [
           ...(b1Title.trim() ? [{ icon: b1Icon.trim() || '⚡', title: b1Title.trim(), description: b1Desc.trim() }] : []),
-          ...(b2Title.trim() ? [{ icon: b2Icon.trim() || '🥭', title: b2Title.trim(), description: b2Desc.trim() }] : []),
+          ...(b2Title.trim() ? [{ icon: b2Icon.trim() || '✨', title: b2Title.trim(), description: b2Desc.trim() }] : []),
           ...(b3Title.trim() ? [{ icon: b3Icon.trim() || '🛡️', title: b3Title.trim(), description: b3Desc.trim() }] : [])
         ],
         specs: [
           ...(specCapacity.trim() ? [{ label: 'Capacité', value: specCapacity.trim() }] : []),
           ...(specBattery.trim() ? [{ label: 'Autonomie batterie', value: specBattery.trim() }] : [])
         ],
-        inTheBox: inTheBox.trim(),
+        inTheBox: inTheBox.trim() || undefined,
         faqs: [
           ...(faq1Q.trim() ? [{ question: faq1Q.trim(), answer: faq1A.trim() }] : []),
           ...(faq2Q.trim() ? [{ question: faq2Q.trim(), answer: faq2A.trim() }] : [])
@@ -428,7 +440,8 @@ export const ProductCreateModal: React.FC<ProductCreateModalProps> = ({
         price: basePriceNum,
         priceOld: priceOld ? parseInt(priceOld, 10) : undefined,
         stockQuantity: parseInt(stockQuantity, 10) || 0,
-        stockMain: stockMain.trim() || 'Entrepôt Abidjan',
+        stockMain: stockMain.trim(),
+        stockRest: '',
         category,
         type,
         hasCountdown,

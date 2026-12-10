@@ -335,7 +335,9 @@ export const ProduitsPage: React.FC = () => {
                         </Badge>
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
-                        <span className="font-bold text-[#16131F]">{product.stockMain}</span>
+                        <span className="font-bold text-[#16131F]">
+                          {product.stockMain ? product.stockMain : `${product.stockQuantity} en stock`}
+                        </span>
                         {product.stockRest && (
                           <span className="text-xs text-[#5E5A70] block">{product.stockRest}</span>
                         )}
